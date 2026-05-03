@@ -1,0 +1,138 @@
+/**
+ * app/profile/edit.tsx
+ * Modifier mon profil
+ */
+import { useState } from 'react';
+import {
+  View, Text, TextInput, TouchableOpacity,
+  StyleSheet, Switch, Alert, ActivityIndicator,
+  ScrollView, KeyboardAvoidingView, Platform,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuthStore } from '../../store/authStore';
+import api from '../../services/api';
+
+export default function EditProfileScreen() {
+  const { user, updateUser } = useAuthStore();
+  const router  = useRouter();
+  const insets  = useSafeAreaInsets();
+
+  const [displayName, setDisplayName] = useState(user?.display_name ?? '');
+  const [bio,         setBio]         = useState(user?.bio ?? '');
+  const [isPrivate,   setIsPrivate]   = useState(user?.is_private ?? false);
+  const [isSaving,    setIsSaving]    = useState(false);
+
+  const handleSave = async () => {
+    if (!displayName.trim()) {
+      Alert.alert('Erreur', 'Le nom affiché est requis.');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const { data } = await api.put('/users/me', {
+        display_name: displayName.trim(),
+        bio:          bio.trim(),
+        is_private:   isPrivate,
+      });
+      updateUser({
+        display_name: data.display_name,
+        bio:          data.bio,
+        is_private:   data.is_private,
+      });
+      Alert.alert('Succès', 'Profil mis à jour !', [
+        { text: 'OK', onPress: () => router.back() }
+      ]);
+    } catch {
+      Alert.alert('Erreur', 'Impossible de mettre à jour le profil.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingTop: insets.top }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* Header */}
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={26} color="#FFF" />
+        </TouchableOpacity>
+        <Text style={styles.title}>Modifier le profil</Text>
+        <TouchableOpacity onPress={handleSave} disabled={isSaving}>
+          {isSaving
+            ? <ActivityIndicator size="small" color="#6C63FF" />
+            : <Text style={styles.saveText}>Enregistrer</Text>
+          }
+        </TouchableOpacity>
+      </View>
+
+      <ScrollView contentContainerStyle={styles.form}>
+        <Text style={styles.label}>Nom affiché</Text>
+        <TextInput
+          style={styles.input}
+          value={displayName}
+          onChangeText={setDisplayName}
+          maxLength={50}
+          placeholder="Ton nom"
+          placeholderTextColor="#555"
+        />
+
+        <Text style={styles.label}>Biographie</Text>
+        <TextInput
+          style={[styles.input, styles.bioInput]}
+          value={bio}
+          onChangeText={setBio}
+          maxLength={150}
+          placeholder="Parle de toi..."
+          placeholderTextColor="#555"
+          multiline
+        />
+        <Text style={styles.charCount}>{bio.length}/150</Text>
+
+        <View style={styles.switchRow}>
+          <View>
+            <Text style={styles.switchLabel}>Compte privé</Text>
+            <Text style={styles.switchDesc}>Seuls tes abonnés voient tes posts</Text>
+          </View>
+          <Switch
+            value={isPrivate}
+            onValueChange={setIsPrivate}
+            trackColor={{ false: '#2A2A3A', true: '#6C63FF' }}
+            thumbColor="#FFF"
+          />
+        </View>
+
+        <View style={styles.readOnly}>
+          <Text style={styles.readOnlyLabel}>Pseudonyme</Text>
+          <Text style={styles.readOnlyValue}>@{user?.username}</Text>
+        </View>
+        <View style={styles.readOnly}>
+          <Text style={styles.readOnlyLabel}>Email</Text>
+          <Text style={styles.readOnlyValue}>{user?.email}</Text>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container:     { flex: 1, backgroundColor: '#0A0A0F' },
+  header:        { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#16161E' },
+  title:         { fontSize: 17, fontWeight: '700', color: '#FFF' },
+  saveText:      { color: '#6C63FF', fontSize: 15, fontWeight: '700' },
+  form:          { padding: 16, gap: 8 },
+  label:         { fontSize: 13, color: '#888', fontWeight: '600', marginTop: 12, marginBottom: 6 },
+  input:         { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 14, fontSize: 15, color: '#FFF' },
+  bioInput:      { minHeight: 90, textAlignVertical: 'top' },
+  charCount:     { color: '#555', fontSize: 12, textAlign: 'right', marginTop: 4 },
+  switchRow:     { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#16161E', borderRadius: 12, padding: 14, marginTop: 12, borderWidth: 1, borderColor: '#2A2A3A' },
+  switchLabel:   { fontSize: 15, fontWeight: '600', color: '#FFF' },
+  switchDesc:    { fontSize: 12, color: '#555', marginTop: 2 },
+  readOnly:      { paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#16161E' },
+  readOnlyLabel: { fontSize: 12, color: '#555', marginBottom: 4 },
+  readOnlyValue: { fontSize: 15, color: '#888' },
+});

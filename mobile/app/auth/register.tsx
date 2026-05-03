@@ -1,137 +1,101 @@
-/**
- * app/auth/register.tsx
- * Écran d'inscription
- */
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
   StyleSheet, ActivityIndicator, ScrollView, Alert,
   KeyboardAvoidingView, Platform,
 } from 'react-native';
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 import { useAuthStore } from '../../store/authStore';
 
 export default function RegisterScreen() {
   const [form, setForm] = useState({
-    username:     '',
-    display_name: '',
-    email:        '',
-    password:     '',
-    confirm:      '',
+    username: '', display_name: '', email: '', password: '', confirm: '',
   });
+  const { register, isLoading, error, clearError, isAuthenticated } = useAuthStore();
+  
+  const router = useRouter();
+  
+  useEffect(() => {
+  if (isAuthenticated) {
+    router.replace('/tabs/feed');
+  }
+  }, [isAuthenticated]);
 
-  const { register, isLoading, error, clearError } = useAuthStore();
-
-  const update = (key: keyof typeof form, value: string) => {
+  const update = (key: keyof typeof form, value: string) =>
     setForm(prev => ({ ...prev, [key]: value }));
-  };
 
   const handleRegister = async () => {
-    const { username, display_name, email, password, confirm } = form;
-
-    if (!username || !display_name || !email || !password) {
+    if (!form.username || !form.display_name || !form.email || !form.password) {
       Alert.alert('Erreur', 'Remplis tous les champs.');
       return;
     }
-    if (password !== confirm) {
+    if (form.password !== form.confirm) {
       Alert.alert('Erreur', 'Les mots de passe ne correspondent pas.');
       return;
     }
-    if (password.length < 8) {
-      Alert.alert('Erreur', 'Mot de passe : 8 caractères minimum.');
-      return;
-    }
-
     clearError();
     await register({
-      username:     username.toLowerCase(),
-      display_name,
-      email,
-      password,
+      username:     form.username.toLowerCase(),
+      display_name: form.display_name,
+      email:        form.email,
+      password:     form.password,
     });
   };
 
   return (
-    <KeyboardAvoidingView
-      style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-      >
+    <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <Text style={styles.logo}>LinkAI</Text>
         <Text style={styles.subtitle}>Crée ton compte</Text>
 
-        {error && (
-          <View style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
-          </View>
-        )}
+        {error && <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text></View>}
 
-        <View style={styles.form}>
+        {[
+          { key: 'username',     placeholder: 'Pseudonyme',      capitalize: 'none' as const },
+          { key: 'display_name', placeholder: 'Nom affiché',     capitalize: 'words' as const },
+          { key: 'email',        placeholder: 'Email',           capitalize: 'none' as const },
+        ].map(({ key, placeholder, capitalize }) => (
           <TextInput
+            key={key}
             style={styles.input}
-            placeholder="Pseudonyme (3-30 caractères)"
+            placeholder={placeholder}
             placeholderTextColor="#555"
-            value={form.username}
-            onChangeText={v => update('username', v)}
-            autoCapitalize="none"
+            value={form[key as keyof typeof form]}
+            onChangeText={v => update(key as keyof typeof form, v)}
+            autoCapitalize={capitalize}
             autoCorrect={false}
           />
-          <TextInput
-            style={styles.input}
-            placeholder="Nom affiché"
-            placeholderTextColor="#555"
-            value={form.display_name}
-            onChangeText={v => update('display_name', v)}
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Email"
-            placeholderTextColor="#555"
-            value={form.email}
-            onChangeText={v => update('email', v)}
-            keyboardType="email-address"
-            autoCapitalize="none"
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Mot de passe (8 min)"
-            placeholderTextColor="#555"
-            value={form.password}
-            onChangeText={v => update('password', v)}
-            secureTextEntry
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Confirmer le mot de passe"
-            placeholderTextColor="#555"
-            value={form.confirm}
-            onChangeText={v => update('confirm', v)}
-            secureTextEntry
-            returnKeyType="done"
-            onSubmitEditing={handleRegister}
-          />
+        ))}
 
-          <TouchableOpacity
-            style={[styles.button, isLoading && styles.buttonDisabled]}
-            onPress={handleRegister}
-            disabled={isLoading}
-          >
-            {isLoading
-              ? <ActivityIndicator color="#fff" />
-              : <Text style={styles.buttonText}>Créer mon compte</Text>
-            }
-          </TouchableOpacity>
-        </View>
+        <TextInput
+          style={styles.input}
+          placeholder="Mot de passe (8 min)"
+          placeholderTextColor="#555"
+          value={form.password}
+          onChangeText={v => update('password', v)}
+          secureTextEntry
+        />
+        <TextInput
+          style={styles.input}
+          placeholder="Confirmer le mot de passe"
+          placeholderTextColor="#555"
+          value={form.confirm}
+          onChangeText={v => update('confirm', v)}
+          secureTextEntry
+        />
+
+        <TouchableOpacity
+          style={[styles.button, isLoading && styles.buttonDisabled]}
+          onPress={handleRegister}
+          disabled={isLoading}
+        >
+          {isLoading ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>Créer mon compte</Text>}
+        </TouchableOpacity>
 
         <View style={styles.footer}>
           <Text style={styles.footerText}>Déjà un compte ? </Text>
           <Link href="/auth/login" asChild>
-            <TouchableOpacity>
-              <Text style={styles.linkText}>Se connecter</Text>
-            </TouchableOpacity>
+            <TouchableOpacity><Text style={styles.linkText}>Se connecter</Text></TouchableOpacity>
           </Link>
         </View>
       </ScrollView>
@@ -146,16 +110,7 @@ const styles = StyleSheet.create({
   subtitle:       { fontSize: 16, color: '#555', textAlign: 'center', marginBottom: 40 },
   errorBox:       { backgroundColor: '#2D1B1B', borderRadius: 8, padding: 12, marginBottom: 16 },
   errorText:      { color: '#FF6B6B', textAlign: 'center', fontSize: 14 },
-  form:           { gap: 14 },
-  input: {
-    backgroundColor: '#16161E',
-    borderWidth:     1,
-    borderColor:     '#2A2A3A',
-    borderRadius:    12,
-    padding:         16,
-    fontSize:        16,
-    color:           '#FFF',
-  },
+  input:          { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 16, fontSize: 16, color: '#FFF', marginBottom: 14 },
   button:         { backgroundColor: '#6C63FF', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8 },
   buttonDisabled: { opacity: 0.6 },
   buttonText:     { color: '#FFF', fontSize: 16, fontWeight: '700' },

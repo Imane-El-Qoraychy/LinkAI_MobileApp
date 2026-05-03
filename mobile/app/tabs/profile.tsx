@@ -1,0 +1,162 @@
+/**
+ * app/tabs/profile.tsx
+ * Mon profil personnel
+ */
+import { useState, useEffect } from 'react';
+import {
+  View, Text, Image, FlatList, TouchableOpacity,
+  StyleSheet, RefreshControl, Alert,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { useAuthStore } from '../../store/authStore';
+import api from '../../services/api';
+
+export default function ProfileTab() {
+  const { user, logout } = useAuthStore();
+  const [posts,      setPosts]      = useState<any[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    loadMyPosts();
+  }, []);
+
+  const loadMyPosts = async () => {
+    try {
+      const { data } = await api.get('/feed/global?limit=50');
+      setPosts(data.posts.filter((p: any) => p.author?.id === user?.id));
+    } catch {
+      setPosts([]);
+    }
+  };
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    await loadMyPosts();
+    setRefreshing(false);
+  };
+
+  const handleLogout = () => {
+    Alert.alert(
+      'Déconnexion',
+      'Voulez-vous vous déconnecter ?',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        { text: 'Déconnecter', style: 'destructive', onPress: logout },
+      ]
+    );
+  };
+
+  if (!user) return null;
+
+  const Header = () => (
+    <View>
+      {/* Top bar */}
+      <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
+        <Text style={styles.username}>@{user.username}</Text>
+        <TouchableOpacity onPress={handleLogout}>
+          <Ionicons name="log-out-outline" size={24} color="#FF6B6B" />
+        </TouchableOpacity>
+      </View>
+
+      {/* Infos */}
+      <View style={styles.profileRow}>
+        <View style={[styles.avatar, styles.avatarFallback]}>
+          <Text style={styles.avatarLetter}>
+            {user.display_name[0].toUpperCase()}
+          </Text>
+        </View>
+
+        <View style={styles.stats}>
+          {[
+            { label: 'Posts',       value: user.posts_count },
+            { label: 'Abonnés',    value: user.followers_count },
+            { label: 'Abonnements', value: user.following_count },
+          ].map(({ label, value }) => (
+            <View key={label} style={styles.stat}>
+              <Text style={styles.statValue}>{value}</Text>
+              <Text style={styles.statLabel}>{label}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Bio */}
+      <View style={styles.bioSection}>
+        <Text style={styles.displayName}>{user.display_name}</Text>
+        {user.bio ? <Text style={styles.bio}>{user.bio}</Text> : null}
+      </View>
+
+      {/* Bouton modifier */}
+      <TouchableOpacity
+        style={styles.editBtn}
+        onPress={() => router.push('/profile/edit' as any)}
+      >
+        <Text style={styles.editBtnText}>Modifier le profil</Text>
+      </TouchableOpacity>
+
+      {/* Grille */}
+      <View style={styles.gridDivider}>
+        <Ionicons name="grid-outline" size={22} color="#FFF" />
+      </View>
+    </View>
+  );
+
+  return (
+    <View style={styles.container}>
+      <FlatList
+        data={posts}
+        keyExtractor={item => item.id}
+        numColumns={3}
+        ListHeaderComponent={Header}
+        renderItem={({ item }) => (
+          <View style={styles.gridItem}>
+            <Image source={{ uri: item.media_url }} style={styles.gridImage} />
+          </View>
+        )}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor="#6C63FF"
+          />
+        }
+        ListEmptyComponent={
+          <View style={styles.empty}>
+            <Ionicons name="images-outline" size={40} color="#2A2A3A" />
+            <Text style={styles.emptyText}>Aucune publication</Text>
+          </View>
+        }
+        showsVerticalScrollIndicator={false}
+      />
+    </View>
+  );
+}
+
+const GRID = 124;
+const styles = StyleSheet.create({
+  container:     { flex: 1, backgroundColor: '#0A0A0F' },
+  topBar:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingBottom: 8 },
+  username:      { fontSize: 18, fontWeight: '800', color: '#FFF' },
+  profileRow:    { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
+  avatar:        { width: 80, height: 80, borderRadius: 40, borderWidth: 3, borderColor: '#6C63FF' },
+  avatarFallback:{ backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:  { fontSize: 28, fontWeight: '700', color: '#6C63FF' },
+  stats:         { flex: 1, flexDirection: 'row', justifyContent: 'space-around', marginLeft: 16 },
+  stat:          { alignItems: 'center' },
+  statValue:     { fontSize: 20, fontWeight: '800', color: '#FFF' },
+  statLabel:     { fontSize: 11, color: '#555', marginTop: 2 },
+  bioSection:    { paddingHorizontal: 16, paddingBottom: 12 },
+  displayName:   { fontSize: 16, fontWeight: '700', color: '#FFF' },
+  bio:           { fontSize: 14, color: '#AAA', marginTop: 4 },
+  editBtn:       { marginHorizontal: 16, marginBottom: 16, backgroundColor: '#16161E', borderRadius: 10, paddingVertical: 10, alignItems: 'center', borderWidth: 1, borderColor: '#2A2A3A' },
+  editBtnText:   { color: '#FFF', fontWeight: '600', fontSize: 14 },
+  gridDivider:   { borderTopWidth: 1, borderTopColor: '#16161E', alignItems: 'center', paddingVertical: 10 },
+  gridItem:      { width: GRID, height: GRID, margin: 1 },
+  gridImage:     { width: '100%', height: '100%' },
+  empty:         { alignItems: 'center', paddingTop: 40, gap: 8 },
+  emptyText:     { color: '#555', fontSize: 14 },
+});
