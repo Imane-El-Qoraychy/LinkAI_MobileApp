@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html>
+<head><title>Test WebSocket LinkAI</title></head>
+<body>
+  <h2>Test WebSocket LinkAI</h2>
+
+  <input id="token" placeholder="Colle ton access_token ici" style="width:500px">
+  <button onclick="connect()">Connecter</button>
+  <br><br>
+
+  <input id="message" placeholder="Message à envoyer (JSON)">
+  <button onclick="sendMsg()">Envoyer</button>
+  <br><br>
+
+  <div id="log" style="border:1px solid #ccc; padding:10px; height:300px; overflow:auto; font-family:monospace"></div>
+
+  <script>
+    let ws;
+
+    function log(msg, color='black') {
+      const div = document.getElementById('log');
+      div.innerHTML += `<div style="color:${color}">${new Date().toLocaleTimeString()} — ${msg}</div>`;
+      div.scrollTop = div.scrollHeight;
+    }
+
+    function connect() {
+      const token = document.getElementById('token').value.trim();
+      ws = new WebSocket(`ws://localhost:8000/ws?token=${token}`);
+
+      ws.onopen    = () => log('✅ Connecté !', 'green');
+      ws.onmessage = (e) => log('📨 Reçu : ' + e.data, 'blue');
+      ws.onerror   = (e) => log('❌ Erreur : ' + e, 'red');
+      ws.onclose   = () => log('🔴 Déconnecté', 'orange');
+    }
+
+    function sendMsg() {
+      const msg = document.getElementById('message').value;
+      ws.send(msg);
+      log('📤 Envoyé : ' + msg, 'gray');
+    }
+  </script>
+</body>
+</html>

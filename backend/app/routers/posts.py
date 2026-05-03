@@ -1,0 +1,284 @@
+# routers/posts.py
+# Gère les publications : création, lecture, like, commentaires
+
+from datetime import datetime
+from typing import List
+from fastapi import APIRouter, HTTPException, Depends
+from bson import ObjectId
+
+from app.database import get_db
+from app.middleware.auth import get_current_user
+from app.schemas.schemas import (
+    PostResponse, CommentCreate,
+    CommentResponse, MessageOK
+)
+
+router = APIRouter()
+
+
+# ── Helper ───────────────────────────────────────────────────
+async def build_post_response(post: dict, current_user_id: str, db) -> dict:
+    """
+    Enrichit un post avec :
+    - les infos de l'auteur (depuis la collection users)
+    - si l'utilisateur courant a liké ce post
+    """
+    # Récupérer l'auteur
+    author = await db.users.find_one({"_id": post["author_id"]})
+    if author:
+        author["id"] = str(author["_id"])
+
+    # Vérifier si l'utilisateur courant a liké
+    liked = await db.likes.find_one({
+        "post_id": str(post["_id"]),
+        "user_id": current_user_id
+    })
+
+    post["id"]       = str(post["_id"])
+    post["author"]   = author
+    post["is_liked"] = bool(liked)
+    return post
+
+
+# ════════════════════════════════════════════════════════════
+# CRÉER UN POST
+# ════════════════════════════════════════════════════════════
+
+class PostCreate:
+    """Données pour créer un post (sans fichier pour l'instant)."""
+    def __init__(
+        self,
+        media_type: str,
+        media_url:  str,
+        caption:    str = "",
+    ):
+        self.media_type = media_type
+        self.media_url  = media_url
+        self.caption    = caption
+
+
+from pydantic import BaseModel
+class PostCreateSchema(BaseModel):
+    media_type: str   = "image"
+    media_url:  str               # URL directe pour l'instant
+    caption:    str   = ""
+    hashtags:   List[str] = []
+
+
+@router.post("/", response_model=PostResponse, status_code=201)
+async def create_post(
+    data:         PostCreateSchema,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """
+    Crée une nouvelle publication.
+    Pour l'instant on accepte une URL directe.
+    Plus tard : upload Cloudinary.
+    """
+    if data.media_type not in ["image", "video"]:
+        raise HTTPException(
+            status_code=400,
+            detail="media_type doit être 'image' ou 'video'."
+        )
+
+    post_doc = {
+        "_id":            str(ObjectId()),
+        "author_id":      current_user["id"],
+        "media_type":     data.media_type,
+        "media_url":      data.media_url,
+        "thumbnail_url":  "",
+        "caption":        data.caption[:2200],
+        "hashtags":       data.hashtags,
+        "likes_count":    0,
+        "comments_count": 0,
+        "created_at":     datetime.utcnow(),
+    }
+
+    await db.posts.insert_one(post_doc)
+
+    # Incrémenter le compteur de posts de l'auteur
+    await db.users.update_one(
+        {"_id": current_user["id"]},
+        {"$inc": {"posts_count": 1}}
+    )
+
+    return await build_post_response(post_doc, current_user["id"], db)
+
+
+# ════════════════════════════════════════════════════════════
+# LIRE UN POST
+# ════════════════════════════════════════════════════════════
+
+@router.get("/{post_id}", response_model=PostResponse)
+async def get_post(
+    post_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Retourne un post par son ID."""
+    post = await db.posts.find_one({"_id": post_id})
+
+    if not post:
+        raise HTTPException(
+            status_code=404,
+            detail="Publication introuvable."
+        )
+
+    return await build_post_response(post, current_user["id"], db)
+
+
+# ════════════════════════════════════════════════════════════
+# SUPPRIMER UN POST
+# ════════════════════════════════════════════════════════════
+
+@router.delete("/{post_id}", response_model=MessageOK)
+async def delete_post(
+    post_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """
+    Supprime une publication.
+    Seulement l'auteur peut supprimer son post.
+    """
+    post = await db.posts.find_one({"_id": post_id})
+
+    if not post:
+        raise HTTPException(
+            status_code=404,
+            detail="Publication introuvable."
+        )
+
+    # Vérifier que c'est bien l'auteur
+    if post["author_id"] != current_user["id"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Vous n'êtes pas l'auteur de ce post."
+        )
+
+    # Supprimer le post
+    await db.posts.delete_one({"_id": post_id})
+
+    # Supprimer les likes et commentaires associés
+    await db.likes.delete_many({"post_id": post_id})
+    await db.comments.delete_many({"post_id": post_id})
+
+    # Décrémenter le compteur de posts
+    await db.users.update_one(
+        {"_id": current_user["id"]},
+        {"$inc": {"posts_count": -1}}
+    )
+
+    return MessageOK(message="Publication supprimée.")
+
+
+# ════════════════════════════════════════════════════════════
+# LIKE / UNLIKE
+# ════════════════════════════════════════════════════════════
+
+@router.post("/{post_id}/like", response_model=MessageOK)
+async def toggle_like(
+    post_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """
+    Toggle du like :
+    - Si pas encore liké → like
+    - Si déjà liké       → unlike
+    C'est le même endpoint pour les deux actions.
+    """
+    post = await db.posts.find_one({"_id": post_id})
+    if not post:
+        raise HTTPException(
+            status_code=404,
+            detail="Publication introuvable."
+        )
+
+    existing_like = await db.likes.find_one({
+        "post_id": post_id,
+        "user_id": current_user["id"]
+    })
+
+    if existing_like:
+        # Unlike — supprimer le like
+        await db.likes.delete_one({
+            "post_id": post_id,
+            "user_id": current_user["id"]
+        })
+        await db.posts.update_one(
+            {"_id": post_id},
+            {"$inc": {"likes_count": -1}}
+        )
+        return MessageOK(message="Like retiré.")
+    else:
+        # Like — ajouter le like
+        await db.likes.insert_one({
+            "_id":        str(ObjectId()),
+            "post_id":    post_id,
+            "user_id":    current_user["id"],
+            "created_at": datetime.utcnow(),
+        })
+        await db.posts.update_one(
+            {"_id": post_id},
+            {"$inc": {"likes_count": 1}}
+        )
+        return MessageOK(message="Publication likée.")
+
+
+# ════════════════════════════════════════════════════════════
+# COMMENTAIRES
+# ════════════════════════════════════════════════════════════
+
+@router.get("/{post_id}/comments", response_model=List[CommentResponse])
+async def get_comments(
+    post_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Retourne tous les commentaires d'un post."""
+    comments = []
+    async for comment in db.comments.find({"post_id": post_id}):
+        author = await db.users.find_one({"_id": comment["author_id"]})
+        if author:
+            author["id"] = str(author["_id"])
+        comment["id"]     = str(comment["_id"])
+        comment["author"] = author
+        comments.append(comment)
+    return comments
+
+
+@router.post("/{post_id}/comments", response_model=CommentResponse, status_code=201)
+async def add_comment(
+    post_id:      str,
+    data:         CommentCreate,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Ajoute un commentaire à une publication."""
+    post = await db.posts.find_one({"_id": post_id})
+    if not post:
+        raise HTTPException(
+            status_code=404,
+            detail="Publication introuvable."
+        )
+
+    comment_doc = {
+        "_id":        str(ObjectId()),
+        "post_id":    post_id,
+        "author_id":  current_user["id"],
+        "content":    data.content,
+        "created_at": datetime.utcnow(),
+    }
+    await db.comments.insert_one(comment_doc)
+
+    # Incrémenter le compteur de commentaires
+    await db.posts.update_one(
+        {"_id": post_id},
+        {"$inc": {"comments_count": 1}}
+    )
+
+    comment_doc["id"]     = comment_doc["_id"]
+    comment_doc["author"] = {**current_user}
+    return comment_doc

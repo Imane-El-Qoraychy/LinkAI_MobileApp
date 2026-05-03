@@ -1,0 +1,284 @@
+# routers/messages.py
+# Gère les conversations et l'historique des messages
+# Le temps réel passe par WebSocket (websocket/manager.py)
+
+from datetime import datetime
+from typing import List
+from fastapi import APIRouter, HTTPException, Depends
+from bson import ObjectId
+
+from app.database import get_db
+from app.middleware.auth import get_current_user
+from app.schemas.schemas import MessageOK
+
+router = APIRouter()
+
+def clean_user(user: dict) -> dict:
+    """Retire les champs sensibles avant de retourner un utilisateur."""
+    if not user:
+        return user
+    sensitive = ["hashed_password", "email"]
+    return {k: v for k, v in user.items() if k not in sensitive}
+
+# ── Helper ───────────────────────────────────────────────────
+async def get_or_create_conversation(
+    user_a: str,
+    user_b: str,
+    db
+) -> dict:
+    """
+    Retourne la conversation existante entre deux utilisateurs.
+    Si elle n'existe pas → la crée.
+    
+    Pourquoi cette logique ?
+    → On ne veut pas 10 conversations entre les mêmes personnes.
+    → Une seule conversation par paire d'utilisateurs.
+    """
+    # Chercher dans les deux sens
+    # (peu importe qui a initié la conversation)
+    conv = await db.conversations.find_one({
+        "participants": {"$all": [user_a, user_b]}
+    })
+
+    if conv:
+        return conv
+
+    # Créer la conversation
+    conv_doc = {
+        "_id":          str(ObjectId()),
+        "participants": [user_a, user_b],
+        "last_message": None,
+        "unread_counts": {
+            user_a: 0,
+            user_b: 0
+        },
+        "updated_at":   datetime.utcnow(),
+        "created_at":   datetime.utcnow(),
+    }
+    await db.conversations.insert_one(conv_doc)
+    return conv_doc
+
+
+async def serialize_conversation(
+    conv: dict,
+    current_user_id: str,
+    db
+) -> dict:
+    """
+    Enrichit une conversation avec les infos de l'autre utilisateur.
+    """
+    # Trouver l'autre participant
+    other_id = next(
+        p for p in conv["participants"]
+        if p != current_user_id
+    )
+    other = await db.users.find_one({"_id": other_id})
+    if other:
+        other["id"] = str(other["_id"])
+
+    return {
+        "id":           str(conv["_id"]),
+        "other_user":   other,
+        "last_message": conv.get("last_message"),
+        "unread_count": conv.get("unread_counts", {}).get(current_user_id, 0),
+        "updated_at":   conv["updated_at"],
+    }
+
+
+# ════════════════════════════════════════════════════════════
+# CONVERSATIONS
+# ════════════════════════════════════════════════════════════
+
+@router.get("/conversations")
+async def list_conversations(
+    current_user = Depends(get_current_user),
+    db           = Depends(get_db),
+):
+    """
+    Liste toutes les conversations de l'utilisateur.
+    Triées par activité (plus récente en premier).
+    """
+    conversations = []
+
+    async for conv in db.conversations.find(
+        {"participants": current_user["id"]}
+    ).sort("updated_at", -1):
+
+        serialized = await serialize_conversation(
+            conv, current_user["id"], db
+        )
+        conversations.append(serialized)
+
+    return conversations
+
+
+@router.post("/conversations/{user_id}/start")
+async def start_conversation(
+    user_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """
+    Démarre ou récupère une conversation avec un utilisateur.
+    Appelé quand on clique sur "Message" sur le profil de quelqu'un.
+    """
+    if user_id == current_user["id"]:
+        raise HTTPException(
+            status_code=400,
+            detail="Impossible de créer une conversation avec soi-même."
+        )
+
+    target = await db.users.find_one({"_id": user_id})
+    if not target:
+        raise HTTPException(
+            status_code=404,
+            detail="Utilisateur introuvable."
+        )
+
+    conv = await get_or_create_conversation(
+        current_user["id"], user_id, db
+    )
+
+    target["id"] = str(target["_id"])
+
+    return {
+        "id":           str(conv["_id"]),
+        "other_user":   target,
+        "last_message": conv.get("last_message"),
+        "unread_count": 0,
+        "updated_at":   conv["updated_at"],
+    }
+
+
+# ════════════════════════════════════════════════════════════
+# MESSAGES
+# ════════════════════════════════════════════════════════════
+
+@router.get("/conversations/{conversation_id}/messages")
+async def get_messages(
+    conversation_id: str,
+    current_user     = Depends(get_current_user),
+    db               = Depends(get_db),
+):
+    """
+    Retourne l'historique des messages d'une conversation.
+    Marque automatiquement les messages comme lus.
+    """
+    # Vérifier que l'utilisateur appartient à la conversation
+    conv = await db.conversations.find_one({"_id": conversation_id})
+    if not conv or current_user["id"] not in conv["participants"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Accès refusé à cette conversation."
+        )
+
+    # Marquer les messages reçus comme lus
+    async for msg in db.messages.find({
+        "conversation_id": conversation_id,
+        "sender_id":       {"$ne": current_user["id"]},
+    }):
+        if msg.get("status") != "read":
+            await db.messages.update_one(
+                {"_id": msg["_id"]},
+                {"$set": {"status": "read"}}
+            )
+
+    # Remettre le compteur non-lus à 0
+    await db.conversations.update_one(
+        {"_id": conversation_id},
+        {"$set": {
+            f"unread_counts.{current_user['id']}": 0
+        }}
+    )
+
+    # Récupérer les messages triés par date
+    messages = []
+    async for msg in db.messages.find(
+        {"conversation_id": conversation_id}
+    ).sort("created_at", 1):
+
+        sender = await db.users.find_one({"_id": msg["sender_id"]})
+        if sender:
+            sender["id"] = str(sender["_id"])
+
+        msg["id"]     = str(msg["_id"])
+        msg["sender"] = clean_user(sender)
+        messages.append(msg)
+
+    return messages
+
+
+@router.post("/conversations/{conversation_id}/messages",
+             status_code=201)
+async def send_message(
+    conversation_id: str,
+    data:            dict,
+    current_user     = Depends(get_current_user),
+    db               = Depends(get_db),
+):
+    """
+    Envoie un message REST (sans WebSocket).
+    
+    Pour le temps réel on utilisera WebSocket.
+    Cet endpoint sert de fallback et pour les tests.
+    
+    Body attendu :
+    {
+        "msg_type": "text",
+        "content":  "Salut !"
+    }
+    """
+    # Vérifier l'accès
+    conv = await db.conversations.find_one({"_id": conversation_id})
+    if not conv or current_user["id"] not in conv["participants"]:
+        raise HTTPException(
+            status_code=403,
+            detail="Accès refusé."
+        )
+
+    msg_type = data.get("msg_type", "text")
+    content  = data.get("content", "")
+    media_url = data.get("media_url")
+
+    # Créer le message
+    msg_doc = {
+        "_id":             str(ObjectId()),
+        "conversation_id": conversation_id,
+        "sender_id":       current_user["id"],
+        "msg_type":        msg_type,
+        "content":         content,
+        "media_url":       media_url,
+        "status":          "sent",
+        "created_at":      datetime.utcnow(),
+    }
+    await db.messages.insert_one(msg_doc)
+
+    # Trouver l'autre participant
+    other_id = next(
+        p for p in conv["participants"]
+        if p != current_user["id"]
+    )
+
+    # Mettre à jour la conversation
+    await db.conversations.update_one(
+        {"_id": conversation_id},
+        {
+            "$set": {
+                "last_message": {
+                    "text":      content or f"[{msg_type}]",
+                    "sender_id": current_user["id"],
+                    "created_at": msg_doc["created_at"],
+                },
+                "updated_at": datetime.utcnow(),
+            },
+            "$inc": {
+                f"unread_counts.{other_id}": 1
+            }
+        }
+    )
+
+    msg_doc["id"]     = msg_doc["_id"]
+    msg_doc["sender"] = clean_user(current_user)
+
+
+    return msg_doc
