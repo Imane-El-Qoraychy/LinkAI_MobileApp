@@ -2,7 +2,9 @@
  * app/chat/[id].tsx
  * Écran de conversation
  */
+
 import { useState, useEffect, useRef } from 'react';
+import { wsService } from '../../services/websocket';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   StyleSheet, Image, KeyboardAvoidingView, Platform, ActivityIndicator,
@@ -27,9 +29,31 @@ export default function ChatScreen() {
 
   const flatListRef = useRef<FlatList>(null);
 
+  //modification useeffect 
   useEffect(() => {
-    loadData();
-  }, [conversationId]);
+  loadData();
+
+  // Écouter les nouveaux messages en temps réel
+  const unsub = wsService.on('new_message', (data: any) => {
+    const msg = data.message;
+    if (msg.conversation_id === conversationId) {
+      setMessages(prev => {
+        // Éviter les doublons
+        if (prev.find(m => m.id === msg.id)) return prev;
+        return [...prev, msg];
+      });
+      // Marquer comme lu
+      wsService.markAsRead(conversationId);
+      // Scroll vers le bas
+      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+    }
+  });
+
+  // Marquer les messages comme lus quand on ouvre la conv
+  wsService.markAsRead(conversationId);
+
+  return () => unsub();
+}, [conversationId]);
 
   const loadData = async () => {
     try {
@@ -159,23 +183,32 @@ export default function ChatScreen() {
           </View>
         </TouchableOpacity>
 
-        {/* Boutons appel */}
+        {/* Boutons appel  Remplace les deux boutons d'appel par :*/}
+       
+              
         <View style={styles.callBtns}>
           <TouchableOpacity
             style={styles.callBtn}
-            onPress={() => router.push(`/call/audio?userId=${otherUser?.id}&callType=audio` as any)}
+            onPress={() => {
+              if (otherUser?.id) {
+                router.push(`/call/audio?userId=${otherUser.id}&callType=audio` as any);
+              }
+            }}
           >
             <Ionicons name="call-outline" size={22} color="#6C63FF" />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.callBtn}
-            onPress={() => router.push(`/call/video?userId=${otherUser?.id}&callType=video` as any)}
+            onPress={() => {
+              if (otherUser?.id) {
+                router.push(`/call/video?userId=${otherUser.id}&callType=video` as any);
+              }
+            }}
           >
             <Ionicons name="videocam-outline" size={22} color="#6C63FF" />
           </TouchableOpacity>
         </View>
-      </View>
-
+        </View>
       {/* Messages */}
       {isLoading ? (
         <ActivityIndicator color="#6C63FF" style={{ flex: 1 }} />
