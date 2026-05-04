@@ -23,7 +23,14 @@
       "expo-router",
       "expo-secure-store",
       "expo-font",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LinkAI accède à ta galerie pour publier des photos.",
+          "cameraPermission": "LinkAI utilise la caméra pour prendre des photos."
+        }
+     ]
     ],
     "experiments": {
       "typedRoutes": true

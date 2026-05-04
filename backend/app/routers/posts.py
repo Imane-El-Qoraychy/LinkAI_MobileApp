@@ -3,7 +3,7 @@
 
 from datetime import datetime
 from typing import List
-from fastapi import APIRouter, HTTPException, Depends
+from fastapi import APIRouter, HTTPException, Depends, UploadFile, File, Form
 from bson import ObjectId
 
 from app.database import get_db
@@ -13,7 +13,77 @@ from app.schemas.schemas import (
     CommentResponse, MessageOK
 )
 
+from app.services.cloudinary_service import upload_image, upload_video
+
 router = APIRouter()
+
+@router.post("/upload", status_code=201)
+async def create_post_with_file(
+    file:       UploadFile = File(...),
+    media_type: str        = Form(...),
+    caption:    str        = Form(""),
+    hashtags:   str        = Form("[]"),
+    current_user            = Depends(get_current_user),
+    db                      = Depends(get_db),
+):
+    """
+    Crée un post avec upload de fichier réel vers Cloudinary.
+    Utilisé par le frontend mobile (multipart/form-data).
+    """
+    import json
+
+    # Lire le fichier
+    contents = await file.read()
+
+    # Vérifier la taille
+    max_size = 10 * 1024 * 1024  # 10 Mo pour images
+    if media_type == "video":
+        max_size = 50 * 1024 * 1024  # 50 Mo pour vidéos
+
+    if len(contents) > max_size:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Fichier trop grand. Maximum : {max_size // 1024 // 1024} Mo"
+        )
+
+    # Upload selon le type
+    media_url     = ""
+    thumbnail_url = ""
+
+    if media_type == "image":
+        media_url = await upload_image(contents, folder="posts")
+    elif media_type == "video":
+        media_url, thumbnail_url = await upload_video(contents, folder="posts")
+    else:
+        raise HTTPException(status_code=400, detail="Type non supporté.")
+
+    # Parser les hashtags
+    try:
+        tags = json.loads(hashtags)
+    except Exception:
+        tags = []
+
+    # Créer le post
+    post_doc = {
+        "_id":            str(ObjectId()),
+        "author_id":      current_user["id"],
+        "media_type":     media_type,
+        "media_url":      media_url,
+        "thumbnail_url":  thumbnail_url,
+        "caption":        caption[:2200],
+        "hashtags":       tags,
+        "likes_count":    0,
+        "comments_count": 0,
+        "created_at":     datetime.utcnow(),
+    }
+    await db.posts.insert_one(post_doc)
+    await db.users.update_one(
+        {"_id": current_user["id"]},
+        {"$inc": {"posts_count": 1}}
+    )
+
+    return await build_post_response(post_doc, current_user["id"], db)
+
 
 
 # ── Helper ───────────────────────────────────────────────────

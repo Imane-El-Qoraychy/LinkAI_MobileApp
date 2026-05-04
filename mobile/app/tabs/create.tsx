@@ -1,6 +1,6 @@
 /**
  * app/tabs/create.tsx
- * Créer une nouvelle publication
+ * Créer une publication avec upload réel via Cloudinary
  */
 import { useState } from 'react';
 import {
@@ -11,52 +11,107 @@ import {
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import api from '../../services/api';
-import { useAuthStore } from '../../store/authStore';
+import * as ImagePicker from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
+import axios from 'axios';
+import { KEYS } from '../../services/api';
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 
 export default function CreateScreen() {
-  const [mediaUrl,  setMediaUrl]  = useState('');
-  const [mediaType, setMediaType] = useState<'image'|'video'>('image');
+  const [mediaUri,  setMediaUri]  = useState<string | null>(null);
+  const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
   const [caption,   setCaption]   = useState('');
   const [hashtags,  setHashtags]  = useState('');
   const [isPosting, setIsPosting] = useState(false);
-  const [preview,   setPreview]   = useState(false);
 
-  const router  = useRouter();
-  const insets  = useSafeAreaInsets();
-  const { user } = useAuthStore();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
 
+  // ── Choisir depuis la galerie ──────────────────────────────
+  const pickFromGallery = async (type: 'image' | 'video') => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission refusée', 'Active l\'accès à la galerie dans les paramètres.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: type === 'image'
+        ? ImagePicker.MediaTypeOptions.Images
+        : ImagePicker.MediaTypeOptions.Videos,
+      quality:       0.8,
+      allowsEditing: true,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setMediaUri(result.assets[0].uri);
+      setMediaType(type);
+    }
+  };
+
+  // ── Prendre une photo ──────────────────────────────────────
+  const takePhoto = async () => {
+    const perm = await ImagePicker.requestCameraPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Permission refusée', 'Active l\'accès à la caméra dans les paramètres.');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      quality:       0.8,
+      allowsEditing: true,
+    });
+
+    if (!result.canceled && result.assets[0]) {
+      setMediaUri(result.assets[0].uri);
+      setMediaType('image');
+    }
+  };
+
+  // ── Publier ────────────────────────────────────────────────
   const handlePost = async () => {
-    if (!mediaUrl.trim()) {
-      Alert.alert('Erreur', 'Ajoute une URL d\'image ou vidéo.');
+    if (!mediaUri) {
+      Alert.alert('Erreur', 'Sélectionne une image ou vidéo.');
       return;
     }
 
     setIsPosting(true);
     try {
-      // Extraire les hashtags du texte
+      const token    = await SecureStore.getItemAsync(KEYS.ACCESS_TOKEN);
+      const filename = mediaUri.split('/').pop() ?? 'media';
+      const mimeType = mediaType === 'image' ? 'image/jpeg' : 'video/mp4';
+
+      // Extraire les hashtags
       const tags = hashtags
         .split(/[\s,]+/)
         .filter(t => t.startsWith('#'))
         .map(t => t.slice(1))
         .filter(t => t.length > 0);
 
-      await api.post('/posts/', {
-        media_type: mediaType,
-        media_url:  mediaUrl.trim(),
-        caption:    caption,
-        hashtags:   tags,
+      // Créer le FormData
+      const formData = new FormData();
+      formData.append('file',       { uri: mediaUri, name: filename, type: mimeType } as any);
+      formData.append('media_type', mediaType);
+      formData.append('caption',    caption);
+      formData.append('hashtags',   JSON.stringify(tags));
+
+      // Upload vers le backend → Cloudinary
+      await axios.post(`${API_URL}/api/posts/upload`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+          Authorization:  `Bearer ${token}`,
+        },
+        timeout: 60000, // 60 secondes pour l'upload
       });
 
       Alert.alert('Publié ! 🎉', 'Ton post est en ligne.', [
         {
           text: 'Voir le feed',
           onPress: () => {
-            // Réinitialiser le formulaire
-            setMediaUrl('');
+            setMediaUri(null);
             setCaption('');
             setHashtags('');
-            setPreview(false);
             router.replace('/tabs/feed');
           }
         }
@@ -77,9 +132,9 @@ export default function CreateScreen() {
       <View style={styles.header}>
         <Text style={styles.title}>Nouvelle publication</Text>
         <TouchableOpacity
-          style={[styles.postBtn, (!mediaUrl || isPosting) && styles.postBtnDisabled]}
+          style={[styles.postBtn, (!mediaUri || isPosting) && styles.postBtnDisabled]}
           onPress={handlePost}
-          disabled={!mediaUrl || isPosting}
+          disabled={!mediaUri || isPosting}
         >
           {isPosting
             ? <ActivityIndicator size="small" color="#FFF" />
@@ -88,70 +143,54 @@ export default function CreateScreen() {
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.form}
-        keyboardShouldPersistTaps="handled"
-      >
-        {/* Type de média */}
-        <View style={styles.typeRow}>
-          {(['image', 'video'] as const).map(type => (
+      <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
+
+        {/* Zone média */}
+        {mediaUri ? (
+          <View style={styles.previewContainer}>
+            <Image source={{ uri: mediaUri }} style={styles.previewImage} resizeMode="cover" />
             <TouchableOpacity
-              key={type}
-              style={[styles.typeBtn, mediaType === type && styles.typeBtnActive]}
-              onPress={() => setMediaType(type)}
+              style={styles.removeMedia}
+              onPress={() => setMediaUri(null)}
             >
-              <Ionicons
-                name={type === 'image' ? 'image-outline' : 'videocam-outline'}
-                size={18}
-                color={mediaType === type ? '#FFF' : '#555'}
-              />
-              <Text style={[styles.typeBtnText, mediaType === type && styles.typeBtnTextActive]}>
-                {type === 'image' ? 'Image' : 'Vidéo'}
-              </Text>
+              <Ionicons name="close-circle" size={32} color="#FFF" />
             </TouchableOpacity>
-          ))}
-        </View>
-
-        {/* URL du média */}
-        <View style={styles.urlRow}>
-          <TextInput
-            style={styles.urlInput}
-            placeholder="URL de l'image ou vidéo..."
-            placeholderTextColor="#555"
-            value={mediaUrl}
-            onChangeText={(v) => { setMediaUrl(v); setPreview(false); }}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          <TouchableOpacity
-            style={styles.previewBtn}
-            onPress={() => setPreview(true)}
-            disabled={!mediaUrl}
-          >
-            <Text style={styles.previewBtnText}>Aperçu</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Aperçu de l'image */}
-        {preview && mediaUrl ? (
-          <Image
-            source={{ uri: mediaUrl }}
-            style={styles.previewImage}
-            resizeMode="cover"
-            onError={() => {
-              setPreview(false);
-              Alert.alert('Erreur', 'URL invalide ou image inaccessible.');
-            }}
-          />
+          </View>
         ) : (
-          <View style={styles.previewPlaceholder}>
-            <Ionicons name="image-outline" size={48} color="#2A2A3A" />
-            <Text style={styles.previewPlaceholderText}>
-              Entre une URL puis clique "Aperçu"
-            </Text>
-            <Text style={styles.previewExample}>
-              Exemple : https://picsum.photos/400/400
-            </Text>
+          <View style={styles.pickArea}>
+            {/* Galerie photo */}
+            <TouchableOpacity
+              style={styles.pickBtn}
+              onPress={() => pickFromGallery('image')}
+            >
+              <Ionicons name="image-outline" size={36} color="#6C63FF" />
+              <Text style={styles.pickBtnText}>Photo</Text>
+              <Text style={styles.pickBtnSub}>Depuis la galerie</Text>
+            </TouchableOpacity>
+
+            <View style={styles.pickDivider} />
+
+            {/* Caméra */}
+            <TouchableOpacity
+              style={styles.pickBtn}
+              onPress={takePhoto}
+            >
+              <Ionicons name="camera-outline" size={36} color="#6C63FF" />
+              <Text style={styles.pickBtnText}>Caméra</Text>
+              <Text style={styles.pickBtnSub}>Prendre une photo</Text>
+            </TouchableOpacity>
+
+            <View style={styles.pickDivider} />
+
+            {/* Vidéo */}
+            <TouchableOpacity
+              style={styles.pickBtn}
+              onPress={() => pickFromGallery('video')}
+            >
+              <Ionicons name="videocam-outline" size={36} color="#6C63FF" />
+              <Text style={styles.pickBtnText}>Vidéo</Text>
+              <Text style={styles.pickBtnSub}>Depuis la galerie</Text>
+            </TouchableOpacity>
           </View>
         )}
 
@@ -180,44 +219,40 @@ export default function CreateScreen() {
           />
         </View>
 
-        {/* Astuce */}
-        <View style={styles.tip}>
-          <Ionicons name="information-circle-outline" size={16} color="#6C63FF" />
-          <Text style={styles.tipText}>
-            Pour l'instant, entre l'URL directe de l'image.
-            Bientôt : upload depuis ta galerie !
-          </Text>
-        </View>
+        {/* Info upload */}
+        {isPosting && (
+          <View style={styles.uploadInfo}>
+            <ActivityIndicator color="#6C63FF" />
+            <Text style={styles.uploadInfoText}>
+              Upload en cours... Ne ferme pas l'app
+            </Text>
+          </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container:              { flex: 1, backgroundColor: '#0A0A0F' },
-  header:                 { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#16161E' },
-  title:                  { fontSize: 18, fontWeight: '800', color: '#FFF' },
-  postBtn:                { backgroundColor: '#6C63FF', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
-  postBtnDisabled:        { opacity: 0.4 },
-  postBtnText:            { color: '#FFF', fontWeight: '700', fontSize: 14 },
-  form:                   { padding: 16, gap: 12 },
-  typeRow:                { flexDirection: 'row', gap: 8 },
-  typeBtn:                { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A' },
-  typeBtnActive:          { backgroundColor: '#6C63FF', borderColor: '#6C63FF' },
-  typeBtnText:            { color: '#555', fontSize: 14 },
-  typeBtnTextActive:      { color: '#FFF' },
-  urlRow:                 { flexDirection: 'row', gap: 8 },
-  urlInput:               { flex: 1, backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 14, fontSize: 14, color: '#FFF' },
-  previewBtn:             { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#6C63FF', borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' },
-  previewBtnText:         { color: '#6C63FF', fontWeight: '600', fontSize: 13 },
-  previewImage:           { width: '100%', height: 300, borderRadius: 12, backgroundColor: '#16161E' },
-  previewPlaceholder:     { width: '100%', height: 200, borderRadius: 12, backgroundColor: '#16161E', justifyContent: 'center', alignItems: 'center', gap: 8, borderWidth: 1, borderColor: '#2A2A3A', borderStyle: 'dashed' },
-  previewPlaceholderText: { color: '#555', fontSize: 14 },
-  previewExample:         { color: '#333', fontSize: 12 },
-  captionInput:           { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 14, fontSize: 15, color: '#FFF', minHeight: 80, textAlignVertical: 'top' },
-  charCount:              { color: '#555', fontSize: 12, textAlign: 'right', marginTop: -8 },
-  hashtagRow:             { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#16161E', borderRadius: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: '#2A2A3A' },
-  hashtagInput:           { flex: 1, paddingVertical: 14, fontSize: 14, color: '#FFF' },
-  tip:                    { flexDirection: 'row', gap: 8, backgroundColor: '#0D0D1A', borderRadius: 10, padding: 12, borderWidth: 1, borderColor: '#1A1A3A' },
-  tipText:                { flex: 1, color: '#666', fontSize: 12, lineHeight: 18 },
+  container:        { flex: 1, backgroundColor: '#0A0A0F' },
+  header:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#16161E' },
+  title:            { fontSize: 18, fontWeight: '800', color: '#FFF' },
+  postBtn:          { backgroundColor: '#6C63FF', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
+  postBtnDisabled:  { opacity: 0.4 },
+  postBtnText:      { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  form:             { padding: 16, gap: 14 },
+  pickArea:         { flexDirection: 'row', height: 180, borderRadius: 16, borderWidth: 2, borderColor: '#2A2A3A', borderStyle: 'dashed', overflow: 'hidden' },
+  pickBtn:          { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 6 },
+  pickBtnText:      { color: '#FFF', fontWeight: '600', fontSize: 13 },
+  pickBtnSub:       { color: '#555', fontSize: 11 },
+  pickDivider:      { width: 1, backgroundColor: '#2A2A3A' },
+  previewContainer: { borderRadius: 16, overflow: 'hidden', position: 'relative' },
+  previewImage:     { width: '100%', height: 300 },
+  removeMedia:      { position: 'absolute', top: 8, right: 8 },
+  captionInput:     { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 14, fontSize: 15, color: '#FFF', minHeight: 80, textAlignVertical: 'top' },
+  charCount:        { color: '#555', fontSize: 12, textAlign: 'right', marginTop: -8 },
+  hashtagRow:       { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#16161E', borderRadius: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: '#2A2A3A' },
+  hashtagInput:     { flex: 1, paddingVertical: 14, fontSize: 14, color: '#FFF' },
+  uploadInfo:       { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0D0D1A', borderRadius: 10, padding: 14 },
+  uploadInfoText:   { color: '#888', fontSize: 13 },
 });
