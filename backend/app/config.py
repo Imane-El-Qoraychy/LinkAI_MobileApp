@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+      
+    # MongoDB
+    MONGODB_URL: str = ""
+    DB_NAME:     str = "linkai_db"
 
     # Cloudinary (optionnel pour l'instant)
     CLOUDINARY_CLOUD_NAME: str = ""
@@ -28,3 +32,4 @@ class Settings(BaseSettings):
         env_file = ".env"
 
 settings = Settings()
+
