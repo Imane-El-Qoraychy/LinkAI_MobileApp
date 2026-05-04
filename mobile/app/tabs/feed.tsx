@@ -2,7 +2,8 @@
  * app/tabs/feed.tsx
  * Écran principal — fil d'actualité
  */
-import { useEffect } from 'react';
+import { useEffect, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   View, FlatList, RefreshControl,
   ActivityIndicator, Text, StyleSheet,
@@ -22,9 +23,11 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
 
   // Charger le feed au premier affichage
-  useEffect(() => {
-    fetchFeed(true);
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      fetchFeed(true);
+    }, [feedType])
+  );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
