@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useNotificationStore } from '../../store/notificationStore';
 
 function Badge({ count }: { count: number }) {
@@ -13,7 +13,7 @@ function Badge({ count }: { count: number }) {
 }
 
 export default function TabsLayout() {
-  const { unreadMessages, unreadNotifs, resetMessages } = useNotificationStore();
+  const { unreadMessages } = useNotificationStore();
 
   return (
     <Tabs screenOptions={{
@@ -51,27 +51,8 @@ export default function TabsLayout() {
         }}
       />
 
-      {/* <Tabs.Screen
-        name="inbox"
-        options={{
-          tabBarIcon: ({ color, size, focused }) => (
-            <View>
-              <Ionicons name="chatbubbles-outline" size={size} color={color} />
-              <Badge count={unreadMessages} />
-            </View>
-          ),
-          listeners: {
-            tabPress: () => resetMessages(),
-          },
-        }}
-      /> */}
-        
-
       <Tabs.Screen
         name="inbox"
-        listeners={{
-          tabPress: () => resetMessages(),
-        }}
         options={{
           tabBarIcon: ({ color, size }) => (
             <View>
@@ -96,15 +77,15 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   badge: {
-    position:        'absolute',
-    top:             -4,
-    right:           -8,
-    backgroundColor: '#FF4444',
-    borderRadius:    10,
-    minWidth:        18,
-    height:          18,
-    justifyContent:  'center',
-    alignItems:      'center',
+    position:          'absolute',
+    top:               -4,
+    right:             -8,
+    backgroundColor:   '#FF4444',
+    borderRadius:      10,
+    minWidth:          18,
+    height:            18,
+    justifyContent:    'center',
+    alignItems:        'center',
     paddingHorizontal: 4,
   },
   badgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },

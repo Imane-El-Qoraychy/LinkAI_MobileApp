@@ -10,6 +10,7 @@ from bson import ObjectId
 from app.database import get_db
 from app.middleware.auth import get_current_user
 from app.schemas.schemas import MessageOK
+from app.websocket.manager import ws_manager
 
 router = APIRouter()
 
@@ -215,6 +216,8 @@ async def send_message(
     data:            dict,
     current_user     = Depends(get_current_user),
     db               = Depends(get_db),
+
+    
 ):
     """
     Envoie un message REST (sans WebSocket).
@@ -280,5 +283,23 @@ async def send_message(
     msg_doc["id"]     = msg_doc["_id"]
     msg_doc["sender"] = clean_user(current_user)
 
+    other_id = next(
+        p for p in conv["participants"]
+        if p != current_user["id"]
+    )
 
+    sender_data = dict(current_user)
+    sender_data.pop("hashed_password", None)
+
+    delivered = await ws_manager.send_to_user(other_id, {
+        "type":    "new_message",
+        "message": {
+            **msg_doc,
+            "id":     msg_doc["_id"],
+            "sender": sender_data,
+        }
+    })
+    print(f"[WS] Message livré à {other_id} : {delivered}")
+    
     return msg_doc
+

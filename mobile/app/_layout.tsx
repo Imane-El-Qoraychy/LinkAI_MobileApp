@@ -28,20 +28,70 @@ export default function RootLayout() {
 
     wsService.connect();
 
-    // ── Nouveau message ─────────────────────────────────────
-    const unsubMessage = wsService.on('new_message', (data: any) => {
-      const msg    = data.message;
-      const sender = msg.sender?.display_name ?? msg.sender?.username ?? 'Quelqu\'un';
-      const text   = msg.content ?? `[${msg.msg_type}]`;
+    // TEST IMMÉDIAT
+    // setTimeout(() => {
+    //   console.log('[TEST] WS connecté ?', wsService.isConnected);
+      
+    //   // Écouter TOUT ce qui arrive
+    //   wsService.on('*', (data: any) => {
+    //     console.log('[WS REÇU]', JSON.stringify(data).slice(0, 100));
+    //   });
 
-      incrementMessages();
+    //   // Envoyer un ping pour tester
+    //   const sent = wsService.send({ type: 'ping' });
+    //   console.log('[TEST] Ping envoyé ?', sent);
+    // }, 2000);
+
+    // // Déclencher une notification test après 3 secondes
+    // setTimeout(() => {
+    //   console.log('[TEST] Affichage notification test...');
+    //   showNotification({
+    //     title: '🧪 Test notification',
+    //     body:  'Si tu vois ceci, ça marche !',
+    //     icon:  'notifications',
+    //   });
+    // }, 3000);
+
+    // const unsubAll = wsService.on('*', (data: any) => {
+    //   console.log('[WS]', data.type, JSON.stringify(data).slice(0, 80));
+    // });
+
+    // ── Nouveau message ─────────────────────────────────────
+    // const unsubMessage = wsService.on('new_message', (data: any) => {
+    //   const msg    = data.message;
+    //   const sender = msg.sender?.display_name ?? msg.sender?.username ?? 'Quelqu\'un';
+    //   const text   = msg.content ?? `[${msg.msg_type}]`;
+
+    //   incrementMessages();
+    //   showNotification({
+    //     title:      `💬 ${sender}`,
+    //     body:       text,
+    //     icon:       'chatbubble',
+    //     navigateTo: `/chat/${msg.conversation_id}`,
+    //   });
+    // });
+
+    const unsubMessage = wsService.on('new_message', (data: any) => {
+      console.log('[WS] new_message reçu !', JSON.stringify(data).slice(0, 80));
+      
+      const msg    = data.message;
+      const sender = msg?.sender?.display_name ?? msg?.sender?.username ?? 'Quelqu\'un';
+      const text   = msg?.content ?? `[${msg?.msg_type}]`;
+
+      console.log('[WS] Affichage notification pour :', sender, text);
+      
       showNotification({
         title:      `💬 ${sender}`,
         body:       text,
         icon:       'chatbubble',
-        navigateTo: `/chat/${msg.conversation_id}`,
+        navigateTo: `/chat/${msg?.conversation_id}`,
       });
     });
+
+    const unsubAll = wsService.on('*', (data: any) => {
+      console.log('[WS]', data.type, JSON.stringify(data).slice(0, 80));
+      console.log('[WS ALL]', data.type);
+    }); 
 
     // ── Notification générale ───────────────────────────────
     const unsubNotif = wsService.on('notification', (data: any) => {

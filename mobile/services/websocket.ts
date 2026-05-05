@@ -48,8 +48,8 @@ class WebSocketService {
       console.log('❌ WebSocket erreur');
     };
 
-    this.ws.onclose = () => {
-      console.log('🔴 WebSocket fermé');
+    this.ws.onclose = (event) => {
+      console.log('🔴 WS fermé — code:', event.code, 'raison:', event.reason);
       this._emit('disconnected', {});
       if (!this.isDisconnected) {
         this._scheduleReconnect(token);
