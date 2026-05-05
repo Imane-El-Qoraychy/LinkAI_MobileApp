@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     AGORA_TOKEN_EXPIRY_SECONDS: int = 3600
 
     # Firebase (optionnel pour l'instant)
+    FIREBASE_CREDENTIALS_PATH: str = ""
     FIREBASE_PROJECT_ID: str = ""
+    
 
     class Config:
         env_file = ".env"

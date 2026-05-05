@@ -4,6 +4,12 @@
 from datetime import datetime
 from typing import List
 from fastapi import APIRouter, HTTPException, Depends, Query
+from fastapi import UploadFile, File
+
+from pydantic import BaseModel
+
+from app.services.cloudinary_service import upload_image
+
 from bson import ObjectId
 
 from app.database import get_db
@@ -278,3 +284,45 @@ async def get_following(
         if user:
             following.append(serialize_user(user))
     return following
+
+@router.post("/me/avatar")
+async def update_avatar(
+    file:         UploadFile = File(...),
+    current_user             = Depends(get_current_user),
+    db                       = Depends(get_db),
+):
+    """Met à jour la photo de profil."""
+    if file.content_type not in ["image/jpeg", "image/png", "image/webp"]:
+        raise HTTPException(status_code=400, detail="Format non supporté.")
+
+    contents = await file.read()
+    url = await upload_image(
+        contents,
+        folder    = "avatars",
+        public_id = f"avatar_{current_user['id']}"
+    )
+
+    await db.users.update_one(
+        {"_id": current_user["id"]},
+        {"$set": {"avatar_url": url, "updated_at": datetime.utcnow()}}
+    )
+
+    updated = await db.users.find_one({"_id": current_user["id"]})
+    return serialize_user(updated)
+
+class FCMTokenRequest(BaseModel):
+    fcm_token: str
+
+
+@router.put("/me/fcm-token", response_model=MessageOK)
+async def update_fcm_token(
+    data:         FCMTokenRequest,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Sauvegarde le token FCM pour les notifications push."""
+    await db.users.update_one(
+        {"_id": current_user["id"]},
+        {"$set": {"fcm_token": data.fcm_token}}
+    )
+    return MessageOK(message="Token FCM mis à jour.")

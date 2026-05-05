@@ -13,8 +13,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import api from '../../services/api';
 
+import * as ImagePicker from 'expo-image-picker';
+import * as SecureStore from 'expo-secure-store';
+import axios from 'axios';
+import { KEYS } from '../../services/api';
+
+const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
+
 export default function ProfileTab() {
-  const { user, logout } = useAuthStore();
+  const { user, logout, updateUser} = useAuthStore();
   const [posts,      setPosts]      = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const router = useRouter();
@@ -23,6 +30,42 @@ export default function ProfileTab() {
   useEffect(() => {
     loadMyPosts();
   }, []);
+  
+  const handleAvatarChange = async () => {
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return;
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [1, 1],
+      quality: 0.8,
+    });
+
+    if (result.canceled || !result.assets[0]) return;
+
+    try {
+      const token    = await SecureStore.getItemAsync(KEYS.ACCESS_TOKEN);
+      const uri      = result.assets[0].uri;
+      const filename = uri.split('/').pop() ?? 'avatar.jpg';
+
+      const formData = new FormData();
+      formData.append('file', { uri, name: filename, type: 'image/jpeg' } as any);
+
+      const { data } = await axios.post(`${API_URL}/api/users/me/avatar`, formData, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+          Authorization:  `Bearer ${token}`,
+        },
+      });
+
+      updateUser({ avatar_url: data.avatar_url });
+      Alert.alert('Succès', 'Photo de profil mise à jour !');
+    } catch {
+      Alert.alert('Erreur', 'Impossible de mettre à jour la photo.');
+    }
+  };
+
 
   const loadMyPosts = async () => {
     try {
@@ -32,7 +75,7 @@ export default function ProfileTab() {
       setPosts([]);
     }
   };
-
+  
   const handleRefresh = async () => {
     setRefreshing(true);
     await loadMyPosts();
@@ -64,12 +107,21 @@ export default function ProfileTab() {
 
       {/* Infos */}
       <View style={styles.profileRow}>
-        <View style={[styles.avatar, styles.avatarFallback]}>
-          <Text style={styles.avatarLetter}>
-            {user.display_name[0].toUpperCase()}
-          </Text>
-        </View>
-
+        
+        <TouchableOpacity onPress={handleAvatarChange} style={styles.avatarContainer}>
+          {user.avatar_url ? (
+            <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+          ) : (
+            <View style={[styles.avatar, styles.avatarFallback]}>
+              <Text style={styles.avatarLetter}>
+                {user.display_name[0].toUpperCase()}
+              </Text>
+            </View>
+          )}
+          <View style={styles.cameraIcon}>
+            <Ionicons name="camera" size={14} color="#FFF" />
+          </View>
+        </TouchableOpacity>
         <View style={styles.stats}>
           {[
             { label: 'Posts',       value: user.posts_count },
@@ -159,4 +211,6 @@ const styles = StyleSheet.create({
   gridImage:     { width: '100%', height: '100%' },
   empty:         { alignItems: 'center', paddingTop: 40, gap: 8 },
   emptyText:     { color: '#555', fontSize: 14 },
+  avatarContainer: { position: 'relative' },
+  cameraIcon:      { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#6C63FF', borderRadius: 12, padding: 4, borderWidth: 2, borderColor: '#0A0A0F' },
 });

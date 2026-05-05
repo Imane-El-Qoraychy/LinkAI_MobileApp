@@ -2,7 +2,8 @@
  * app/tabs/inbox.tsx
  * Liste des conversations
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useFocusEffect } from 'expo-router';
 import {
   View, Text, FlatList, TouchableOpacity,
   StyleSheet, Image, RefreshControl, ActivityIndicator,
@@ -30,9 +31,11 @@ export default function InboxScreen() {
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
 
-  useEffect(() => {
-    loadConversations();
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      loadConversations();
+    }, [])
+  );
 
   const loadConversations = async () => {
     try {

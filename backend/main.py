@@ -20,6 +20,11 @@ from app.websocket.manager import router as ws_router
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await connect_db()
+    
+    # Initialiser Firebase au démarrage
+    from app.services.notification_service import _init_firebase
+    _init_firebase()
+    
     yield
     await disconnect_db()
 
