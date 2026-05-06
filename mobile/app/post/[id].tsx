@@ -1,0 +1,290 @@
+/**
+ * app/post/[id].tsx
+ * Détail d'un post avec commentaires
+ */
+import { useState, useEffect, useRef } from 'react';
+import {
+  View, Text, FlatList, TextInput, TouchableOpacity,
+  StyleSheet, Image, KeyboardAvoidingView,
+  Platform, ActivityIndicator, Alert,
+} from 'react-native';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import api from '../../services/api';
+import { useAuthStore } from '../../store/authStore';
+import { useFeedStore } from '../../store/feedStore';
+
+export default function PostDetailScreen() {
+  const { id: postId }  = useLocalSearchParams<{ id: string }>();
+  const { user }        = useAuthStore();
+  const { toggleLike }  = useFeedStore();
+  const router          = useRouter();
+  const insets          = useSafeAreaInsets();
+
+  const [post,        setPost]        = useState<any>(null);
+  const [comments,    setComments]    = useState<any[]>([]);
+  const [text,        setText]        = useState('');
+  const [isLoading,   setIsLoading]   = useState(true);
+  const [isSending,   setIsSending]   = useState(false);
+
+  const inputRef = useRef<TextInput>(null);
+
+  useEffect(() => {
+    loadData();
+  }, [postId]);
+
+  const loadData = async () => {
+    try {
+      const [postRes, commentsRes] = await Promise.all([
+        api.get(`/posts/${postId}`),
+        api.get(`/posts/${postId}/comments`),
+      ]);
+      setPost(postRes.data);
+      setComments(commentsRes.data);
+    } catch {
+      Alert.alert('Erreur', 'Impossible de charger le post.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleLike = async () => {
+    if (!post) return;
+    toggleLike(post.id);
+    setPost((p: any) => ({
+      ...p,
+      is_liked:    !p.is_liked,
+      likes_count: p.likes_count + (p.is_liked ? -1 : 1),
+    }));
+  };
+
+  const handleComment = async () => {
+    if (!text.trim() || isSending) return;
+    const content = text.trim();
+    setText('');
+    setIsSending(true);
+
+    try {
+      const { data } = await api.post(`/posts/${postId}/comments`, { content });
+      setComments(prev => [...prev, data]);
+      setPost((p: any) => ({ ...p, comments_count: p.comments_count + 1 }));
+    } catch {
+      Alert.alert('Erreur', 'Impossible d\'envoyer le commentaire.');
+      setText(content);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <View style={styles.loader}>
+        <ActivityIndicator color="#6C63FF" size="large" />
+      </View>
+    );
+  }
+
+  if (!post) return null;
+
+  const PostHeader = () => (
+    <View>
+      {/* Nav */}
+      <View style={[styles.nav, { paddingTop: insets.top + 8 }]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="chevron-back" size={26} color="#FFF" />
+        </TouchableOpacity>
+        <Text style={styles.navTitle}>Publication</Text>
+        <View style={{ width: 42 }} />
+      </View>
+
+      {/* Auteur */}
+      <TouchableOpacity
+        style={styles.authorRow}
+        onPress={() => router.push(`/profile/${post.author?.id}` as any)}
+      >
+        {post.author?.avatar_url ? (
+          <Image source={{ uri: post.author.avatar_url }} style={styles.avatar} />
+        ) : (
+          <View style={[styles.avatar, styles.avatarFallback]}>
+            <Text style={styles.avatarLetter}>
+              {post.author?.display_name?.[0]?.toUpperCase() ?? '?'}
+            </Text>
+          </View>
+        )}
+        <View>
+          <Text style={styles.authorName}>{post.author?.display_name}</Text>
+          <Text style={styles.authorUsername}>@{post.author?.username}</Text>
+        </View>
+      </TouchableOpacity>
+
+      {/* Image */}
+      <Image
+        source={{ uri: post.media_url }}
+        style={styles.media}
+        resizeMode="cover"
+      />
+
+      {/* Actions */}
+      <View style={styles.actions}>
+        <TouchableOpacity style={styles.actionBtn} onPress={handleLike}>
+          <Ionicons
+            name={post.is_liked ? 'heart' : 'heart-outline'}
+            size={26}
+            color={post.is_liked ? '#FF4D6D' : '#FFF'}
+          />
+          <Text style={styles.actionCount}>{post.likes_count}</Text>
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.actionBtn}
+          onPress={() => inputRef.current?.focus()}
+        >
+          <Ionicons name="chatbubble-outline" size={24} color="#FFF" />
+          <Text style={styles.actionCount}>{post.comments_count}</Text>
+        </TouchableOpacity>
+      </View>
+
+      {/* Légende */}
+      {post.caption ? (
+        <View style={styles.captionBox}>
+          <Text style={styles.caption}>
+            <Text style={styles.captionAuthor}>
+              {post.author?.display_name}{' '}
+            </Text>
+            {post.caption}
+          </Text>
+        </View>
+      ) : null}
+
+      {/* Hashtags */}
+      {post.hashtags?.length > 0 && (
+        <View style={styles.hashtags}>
+          {post.hashtags.map((tag: string) => (
+            <Text key={tag} style={styles.hashtag}>#{tag}</Text>
+          ))}
+        </View>
+      )}
+
+      {/* Titre commentaires */}
+      <View style={styles.commentsHeader}>
+        <Text style={styles.commentsTitle}>
+          {post.comments_count} commentaire{post.comments_count !== 1 ? 's' : ''}
+        </Text>
+      </View>
+    </View>
+  );
+
+  return (
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* Liste post + commentaires */}
+      <FlatList
+        data={comments}
+        keyExtractor={item => item.id}
+        ListHeaderComponent={PostHeader}
+        renderItem={({ item }) => (
+          <View style={styles.commentItem}>
+            {item.author?.avatar_url ? (
+              <Image source={{ uri: item.author.avatar_url }} style={styles.commentAvatar} />
+            ) : (
+              <View style={[styles.commentAvatar, styles.avatarFallback]}>
+                <Text style={styles.avatarLetterSm}>
+                  {item.author?.display_name?.[0]?.toUpperCase() ?? '?'}
+                </Text>
+              </View>
+            )}
+            <View style={styles.commentBubble}>
+              <Text style={styles.commentAuthor}>
+                {item.author?.display_name ?? item.author?.username}
+              </Text>
+              <Text style={styles.commentText}>{item.content}</Text>
+            </View>
+          </View>
+        )}
+        ListEmptyComponent={
+          <View style={styles.emptyComments}>
+            <Text style={styles.emptyText}>Aucun commentaire — sois le premier !</Text>
+          </View>
+        }
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 80 }}
+      />
+
+      {/* Zone de saisie */}
+      <View style={[styles.inputArea, { paddingBottom: insets.bottom + 8 }]}>
+        {user?.avatar_url ? (
+          <Image source={{ uri: user.avatar_url }} style={styles.inputAvatar} />
+        ) : (
+          <View style={[styles.inputAvatar, styles.avatarFallback]}>
+            <Text style={styles.avatarLetterSm}>
+              {user?.display_name?.[0]?.toUpperCase() ?? '?'}
+            </Text>
+          </View>
+        )}
+
+        <TextInput
+          ref={inputRef}
+          style={styles.input}
+          placeholder="Ajoute un commentaire..."
+          placeholderTextColor="#555"
+          value={text}
+          onChangeText={setText}
+          multiline
+          maxLength={300}
+        />
+
+        <TouchableOpacity
+          style={[styles.sendBtn, !text.trim() && styles.sendBtnDisabled]}
+          onPress={handleComment}
+          disabled={!text.trim() || isSending}
+        >
+          {isSending
+            ? <ActivityIndicator size="small" color="#6C63FF" />
+            : <Ionicons name="send" size={20} color="#6C63FF" />
+          }
+        </TouchableOpacity>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container:      { flex: 1, backgroundColor: '#0A0A0F' },
+  loader:         { flex: 1, backgroundColor: '#0A0A0F', justifyContent: 'center', alignItems: 'center' },
+  nav:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingBottom: 8 },
+  backBtn:        { padding: 8 },
+  navTitle:       { fontSize: 16, fontWeight: '700', color: '#FFF' },
+  authorRow:      { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+  avatar:         { width: 38, height: 38, borderRadius: 19 },
+  avatarFallback: { backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:   { color: '#6C63FF', fontWeight: '700', fontSize: 16 },
+  avatarLetterSm: { color: '#6C63FF', fontWeight: '700', fontSize: 12 },
+  authorName:     { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  authorUsername: { color: '#555', fontSize: 12 },
+  media:          { width: '100%', aspectRatio: 1, backgroundColor: '#16161E' },
+  actions:        { flexDirection: 'row', padding: 8, gap: 4 },
+  actionBtn:      { flexDirection: 'row', alignItems: 'center', padding: 6, gap: 4 },
+  actionCount:    { color: '#FFF', fontSize: 13 },
+  captionBox:     { paddingHorizontal: 12, paddingBottom: 8 },
+  caption:        { color: '#CCC', fontSize: 14, lineHeight: 20 },
+  captionAuthor:  { fontWeight: '700', color: '#FFF' },
+  hashtags:       { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingBottom: 8, gap: 6 },
+  hashtag:        { color: '#6C63FF', fontSize: 13 },
+  commentsHeader: { paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#16161E' },
+  commentsTitle:  { color: '#888', fontSize: 14, fontWeight: '600' },
+  commentItem:    { flexDirection: 'row', padding: 12, gap: 10, alignItems: 'flex-start' },
+  commentAvatar:  { width: 32, height: 32, borderRadius: 16, flexShrink: 0 },
+  commentBubble:  { flex: 1, backgroundColor: '#16161E', borderRadius: 12, padding: 10 },
+  commentAuthor:  { color: '#FFF', fontWeight: '700', fontSize: 13, marginBottom: 4 },
+  commentText:    { color: '#CCC', fontSize: 14, lineHeight: 20 },
+  emptyComments:  { padding: 24, alignItems: 'center' },
+  emptyText:      { color: '#555', fontSize: 14 },
+  inputArea:      { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, backgroundColor: '#0A0A0F', borderTopWidth: 1, borderTopColor: '#16161E', gap: 10 },
+  inputAvatar:    { width: 32, height: 32, borderRadius: 16 },
+  input:          { flex: 1, backgroundColor: '#16161E', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, color: '#FFF', maxHeight: 100, borderWidth: 1, borderColor: '#2A2A3A' },
+  sendBtn:        { padding: 8 },
+  sendBtnDisabled:{ opacity: 0.4 },
+});

@@ -30,7 +30,13 @@
           "photosPermission": "LinkAI accède à ta galerie pour publier des photos.",
           "cameraPermission": "LinkAI utilise la caméra pour prendre des photos."
         }
-     ]
+     ],
+     [
+        "expo-av",
+        {
+          "microphonePermission": "LinkAI utilise le micro pour les messages vocaux."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

@@ -77,9 +77,11 @@ export default function PostCard({ post }: Props) {
           <Text style={styles.count}>{post.likes_count}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionBtn}>
-          <Ionicons name="chatbubble-outline" size={24} color="#FFF" />
-          <Text style={styles.count}>{post.comments_count}</Text>
+        <TouchableOpacity style={styles.actionBtn}
+            onPress={() => router.push(`/post/${post.id}` as any)}
+         >
+            <Ionicons name="chatbubble-outline" size={24} color="#FFF" />
+            <Text style={styles.count}>{post.comments_count}</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.actionBtn}>

@@ -29,28 +29,28 @@ export default function RootLayout() {
     wsService.connect();
 
     // TEST IMMÉDIAT
-    // setTimeout(() => {
-    //   console.log('[TEST] WS connecté ?', wsService.isConnected);
+    setTimeout(() => {
+      console.log('[TEST] WS connecté ?', wsService.isConnected);
       
-    //   // Écouter TOUT ce qui arrive
-    //   wsService.on('*', (data: any) => {
-    //     console.log('[WS REÇU]', JSON.stringify(data).slice(0, 100));
-    //   });
+      // Écouter TOUT ce qui arrive
+      wsService.on('*', (data: any) => {
+        console.log('[WS REÇU]', JSON.stringify(data).slice(0, 100));
+      });
 
-    //   // Envoyer un ping pour tester
-    //   const sent = wsService.send({ type: 'ping' });
-    //   console.log('[TEST] Ping envoyé ?', sent);
-    // }, 2000);
+      // Envoyer un ping pour tester
+      const sent = wsService.send({ type: 'ping' });
+      console.log('[TEST] Ping envoyé ?', sent);
+    }, 2000);
 
-    // // Déclencher une notification test après 3 secondes
-    // setTimeout(() => {
-    //   console.log('[TEST] Affichage notification test...');
-    //   showNotification({
-    //     title: '🧪 Test notification',
-    //     body:  'Si tu vois ceci, ça marche !',
-    //     icon:  'notifications',
-    //   });
-    // }, 3000);
+    // Déclencher une notification test après 3 secondes
+    setTimeout(() => {
+      console.log('[TEST] Affichage notification test...');
+      showNotification({
+        title: '🧪 Test notification',
+        body:  'Si tu vois ceci, ça marche !',
+        icon:  'notifications',
+      });
+    }, 3000);
 
     // const unsubAll = wsService.on('*', (data: any) => {
     //   console.log('[WS]', data.type, JSON.stringify(data).slice(0, 80));

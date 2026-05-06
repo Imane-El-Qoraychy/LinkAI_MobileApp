@@ -6,6 +6,8 @@ from datetime import datetime
 from typing import List
 from fastapi import APIRouter, HTTPException, Depends
 from bson import ObjectId
+from fastapi import UploadFile, File, Form
+from app.services.cloudinary_service import upload_image, upload_audio
 
 from app.database import get_db
 from app.middleware.auth import get_current_user
@@ -208,6 +210,27 @@ async def get_messages(
 
     return messages
 
+@router.post("/upload-media")
+async def upload_message_media(
+    file:       UploadFile = File(...),
+    media_type: str        = Form(...),
+    current_user            = Depends(get_current_user),
+    db                      = Depends(get_db),
+):
+    """
+    Upload un média pour un message (image ou vocal).
+    Retourne l'URL Cloudinary.
+    """
+    contents = await file.read()
+
+    if media_type == "image":
+        url = await upload_image(contents, folder="chat_media")
+    elif media_type == "audio":
+        url = await upload_audio(contents, folder="voice_messages")
+    else:
+        raise HTTPException(status_code=400, detail="Type invalide.")
+
+    return {"media_url": url, "media_type": media_type}
 
 @router.post("/conversations/{conversation_id}/messages",
              status_code=201)
