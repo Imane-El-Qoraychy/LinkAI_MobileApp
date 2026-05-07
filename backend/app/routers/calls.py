@@ -21,36 +21,85 @@ from app.websocket.manager import ws_manager
 router = APIRouter()
 
 
+# def generate_agora_token(channel: str, uid: int) -> str:
+#     """
+#     Génère un token Agora pour rejoindre un channel.
+    
+#     En développement sans certificat Agora :
+#     → retourne un token factice
+    
+#     En production :
+#     → utilise le SDK officiel agora-token
+#     """
+#     if not settings.AGORA_APP_ID or not settings.AGORA_APP_CERTIFICATE:
+#         # Mode développement — token factice
+#         print("⚠️  Agora non configuré — token de développement utilisé")
+#         return f"DEV_TOKEN_{channel}_{uid}"
+
+#     try:
+#         from agora_token_builder import RtcTokenBuilder
+#         expiry = int(time.time()) + settings.AGORA_TOKEN_EXPIRY_SECONDS
+#         token  = RtcTokenBuilder.buildTokenWithUid(
+#             settings.AGORA_APP_ID,
+#             settings.AGORA_APP_CERTIFICATE,
+#             channel,
+#             uid,
+#             1,       # role : 1 = publisher
+#             expiry,
+#         )
+#         return token
+#     except ImportError:
+#         print("⚠️  agora-token non installé — token de développement utilisé")
+#         return f"DEV_TOKEN_{channel}_{uid}"
+
+
+
+
+
 def generate_agora_token(channel: str, uid: int) -> str:
     """
-    Génère un token Agora pour rejoindre un channel.
-    
-    En développement sans certificat Agora :
-    → retourne un token factice
-    
-    En production :
-    → utilise le SDK officiel agora-token
+    Génère un vrai token Agora RTC.
+    Compatible avec toutes les versions de agora-token-builder.
     """
     if not settings.AGORA_APP_ID or not settings.AGORA_APP_CERTIFICATE:
-        # Mode développement — token factice
-        print("⚠️  Agora non configuré — token de développement utilisé")
+        print("⚠️  Agora non configuré — token DEV utilisé")
         return f"DEV_TOKEN_{channel}_{uid}"
 
     try:
+        import time
         from agora_token_builder import RtcTokenBuilder
-        expiry = int(time.time()) + settings.AGORA_TOKEN_EXPIRY_SECONDS
-        token  = RtcTokenBuilder.buildTokenWithUid(
-            settings.AGORA_APP_ID,
-            settings.AGORA_APP_CERTIFICATE,
-            channel,
-            uid,
-            1,       # role : 1 = publisher
-            expiry,
-        )
+
+        expire = int(time.time()) + settings.AGORA_TOKEN_EXPIRY_SECONDS
+
+        # Essai avec la nouvelle API
+        try:
+            token = RtcTokenBuilder.build_token_with_uid(
+                settings.AGORA_APP_ID,
+                settings.AGORA_APP_CERTIFICATE,
+                channel,
+                uid,
+                1,        # role : 1 = publisher
+                expire,
+                expire,
+            )
+        except AttributeError:
+            # Fallback ancienne API
+            token = RtcTokenBuilder.buildTokenWithUid(
+                settings.AGORA_APP_ID,
+                settings.AGORA_APP_CERTIFICATE,
+                channel,
+                uid,
+                1,
+                expire,
+            )
+
+        print(f"✅ Token Agora généré pour channel : {channel}")
         return token
-    except ImportError:
-        print("⚠️  agora-token non installé — token de développement utilisé")
+
+    except Exception as e:
+        print(f"❌ Erreur génération token Agora : {e}")
         return f"DEV_TOKEN_{channel}_{uid}"
+
 
 
 @router.post("/initiate", status_code=201)

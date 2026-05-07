@@ -1,55 +1,102 @@
 /**
  * app/call/[type].tsx
- * Écran d'appel audio/vidéo
+ * Écran d'appel audio/vidéo avec Agora RTC
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
-  View, Text, TouchableOpacity,
-  StyleSheet, Alert, Image,
+  View, Text, TouchableOpacity, StyleSheet,
+  Alert, Image, Platform,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
+import { wsService } from '../../services/websocket';
+
+// Import conditionnel Agora
+let AgoraEngine: any = null;
+let AgoraRTC: any    = null;
+
+try {
+  const Agora = require('react-native-agora');
+  AgoraRTC   = Agora;
+  console.log('✅ Agora SDK chargé');
+} catch (e) {
+  console.log('⚠️  Agora SDK non disponible — mode simulation');
+}
 
 export default function CallScreen() {
-  const params   = useLocalSearchParams<{
+  const params = useLocalSearchParams<{
+    type?:     string;
     userId?:   string;
     callType?: string;
     callId?:   string;
     channel?:  string;
+    token?:    string;
   }>();
 
   const { user } = useAuthStore();
   const router   = useRouter();
   const insets   = useSafeAreaInsets();
 
-  const [callStatus, setCallStatus] = useState<'calling'|'connected'|'ended'>('calling');
-  const [isMuted,    setIsMuted]    = useState(false);
-  const [isSpeaker,  setIsSpeaker]  = useState(true);
-  const [duration,   setDuration]   = useState(0);
-  const [otherUser,  setOtherUser]  = useState<any>(null);
-  const [callId,     setCallId]     = useState<string>('');
+  const [callStatus,  setCallStatus]  = useState<'calling' | 'connected' | 'ended'>('calling');
+  const [isMuted,     setIsMuted]     = useState(false);
+  const [isCamOff,    setIsCamOff]    = useState(false);
+  const [isSpeaker,   setIsSpeaker]   = useState(true);
+  const [duration,    setDuration]    = useState(0);
+  const [otherUser,   setOtherUser]   = useState<any>(null);
+  const [callId,      setCallId]      = useState<string>('');
+  const [agoraToken,  setAgoraToken]  = useState<string>('');
+  const [channel,     setChannel]     = useState<string>('');
 
-  const isVideo    = params.callType === 'video';
+  const engineRef    = useRef<any>(null);
+  // const timerRef     = useRef<ReturnType<typeof setInterval>>();
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef<number>(0);
+
+  const isVideo    = params.callType === 'video' || params.type === 'video';
   const isIncoming = !!params.callId;
 
   useEffect(() => {
     if (params.userId) loadUser(params.userId);
-    if (!isIncoming)   initiateCall();
-    else {
+
+    if (isIncoming) {
+      // Appel entrant
       setCallId(params.callId!);
-      // Simuler connexion après 2 secondes
-      setTimeout(() => setCallStatus('connected'), 2000);
+      setChannel(params.channel!);
+      setAgoraToken(params.token ?? '');
+      joinAgoraChannel(params.channel!, params.token ?? '');
+    } else {
+      // Appel sortant
+      initiateCall();
     }
+
+    // Écouter la fin d'appel
+    const unsub = wsService.on('call_ended', (data: any) => {
+      if (data.call_id === callId) {
+        endCall(false);
+      }
+    });
+
+    return () => {
+      unsub();
+      cleanupAgora();
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
   }, []);
 
-  // Timer de durée
+  // Timer durée
   useEffect(() => {
-    if (callStatus !== 'connected') return;
-    const timer = setInterval(() => setDuration(d => d + 1), 1000);
-    return () => clearInterval(timer);
+    if (callStatus === 'connected') {
+      startTimeRef.current = Date.now();
+      timerRef.current = setInterval(() => {
+        setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
+      }, 1000);
+    }
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
   }, [callStatus]);
 
   const loadUser = async (userId: string) => {
@@ -66,26 +113,125 @@ export default function CallScreen() {
         recipient_id: params.userId,
         call_type:    params.callType ?? 'audio',
       });
+
       setCallId(data.id);
-      loadUser(params.userId);
-      // En dev sans Agora → simuler connexion après 3 secondes
-      setTimeout(() => setCallStatus('connected'), 3000);
-    } catch {
+      setChannel(data.agora_channel);
+      setAgoraToken(data.agora_token);
+
+      await loadUser(params.userId);
+      await joinAgoraChannel(data.agora_channel, data.agora_token);
+
+    } catch (err: any) {
       Alert.alert('Erreur', 'Impossible d\'initier l\'appel.', [
         { text: 'OK', onPress: () => router.back() }
       ]);
     }
   };
 
-  const endCall = async () => {
-    if (callId) {
+  const joinAgoraChannel = async (channelName: string, token: string) => {
+    const appId = process.env.EXPO_PUBLIC_AGORA_APP_ID ?? '';
+
+    if (!AgoraRTC || !appId || token.startsWith('DEV_TOKEN')) {
+      // Mode simulation sans vrai Agora
+      console.log('[Agora] Mode simulation — channel:', channelName);
+      setTimeout(() => {
+        setCallStatus('connected');
+      }, 2000);
+      return;
+    }
+
+    try {
+      // Initialiser le moteur Agora
+      const engine = AgoraRTC.createAgoraRtcEngine();
+      engineRef.current = engine;
+
+      engine.initialize({
+        appId,
+        channelProfile: AgoraRTC.ChannelProfileType.ChannelProfileCommunication,
+      });
+
+      // Activer audio
+      engine.enableAudio();
+
+      // Activer vidéo si appel vidéo
+      if (isVideo) {
+        engine.enableVideo();
+      }
+
+      // Événements Agora
+      engine.addListener('onUserJoined', (uid: number) => {
+        console.log('[Agora] Utilisateur rejoint :', uid);
+        setCallStatus('connected');
+      });
+
+      engine.addListener('onUserOffline', (uid: number) => {
+        console.log('[Agora] Utilisateur parti :', uid);
+        endCall(false);
+      });
+
+      engine.addListener('onError', (err: number) => {
+        console.log('[Agora] Erreur :', err);
+      });
+
+      // Rejoindre le channel
+      const uid = Math.floor(Math.random() * 100000);
+      await engine.joinChannel(token, channelName, uid, {});
+
+      console.log('[Agora] Channel rejoint :', channelName);
+
+    } catch (e) {
+      console.log('[Agora] Erreur connexion :', e);
+      // Fallback simulation
+      setTimeout(() => setCallStatus('connected'), 2000);
+    }
+  };
+
+  const cleanupAgora = async () => {
+    try {
+      if (engineRef.current) {
+        await engineRef.current.leaveChannel();
+        engineRef.current.release();
+        engineRef.current = null;
+      }
+    } catch {}
+  };
+
+  const endCall = async (isInitiator = true) => {
+    if (timerRef.current) clearInterval(timerRef.current);
+
+    if (isInitiator && callId) {
       await api.post(`/calls/${callId}/end`, {
-        call_id: callId,
+        call_id:          callId,
         duration_seconds: duration,
       }).catch(() => {});
     }
+
+    await cleanupAgora();
     setCallStatus('ended');
     setTimeout(() => router.back(), 800);
+  };
+
+  // ── Contrôles ─────────────────────────────────────────────
+  const toggleMute = () => {
+    const newMuted = !isMuted;
+    setIsMuted(newMuted);
+    engineRef.current?.muteLocalAudioStream(newMuted).catch(() => {});
+  };
+
+  const toggleCamera = () => {
+    const newCamOff = !isCamOff;
+    setIsCamOff(newCamOff);
+    engineRef.current?.muteLocalVideoStream(newCamOff).catch(() => {});
+  };
+
+  const toggleSpeaker = () => {
+    const newSpeaker = !isSpeaker;
+    setIsSpeaker(newSpeaker);
+    engineRef.current?.setEnableSpeakerphone(newSpeaker).catch(() => {});
+  };
+
+  const switchCamera = () => {
+    engineRef.current?.switchCamera().catch(() => {});
   };
 
   const formatDuration = (s: number) => {
@@ -96,7 +242,7 @@ export default function CallScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
 
-      {/* Infos appelant */}
+      {/* Info appelant */}
       <View style={styles.callerSection}>
         {otherUser?.avatar_url ? (
           <Image source={{ uri: otherUser.avatar_url }} style={styles.avatar} />
@@ -112,12 +258,12 @@ export default function CallScreen() {
           {otherUser?.display_name ?? '...'}
         </Text>
 
-        <Text style={styles.callStatus}>
+        <Text style={styles.callStatusText}>
           {callStatus === 'calling'
-            ? (isIncoming ? 'Appel entrant...' : 'Appel en cours...')
+            ? (isIncoming ? '📞 Appel entrant...' : '📞 Appel en cours...')
             : callStatus === 'connected'
             ? formatDuration(duration)
-            : 'Appel terminé'}
+            : '✅ Appel terminé'}
         </Text>
 
         <View style={styles.callTypeBadge}>
@@ -135,15 +281,14 @@ export default function CallScreen() {
       {/* Contrôles */}
       <View style={[styles.controls, { paddingBottom: insets.bottom + 24 }]}>
         <View style={styles.controlRow}>
-          <TouchableOpacity
-            style={styles.controlBtn}
-            onPress={() => setIsMuted(!isMuted)}
-          >
-            <View style={[styles.controlIcon, isMuted && styles.controlIconActive]}>
+
+          {/* Micro */}
+          <TouchableOpacity style={styles.controlBtn} onPress={toggleMute}>
+            <View style={[styles.controlIcon, isMuted && styles.controlIconRed]}>
               <Ionicons
                 name={isMuted ? 'mic-off' : 'mic'}
                 size={24}
-                color={isMuted ? '#FF6B6B' : '#FFF'}
+                color="#FFF"
               />
             </View>
             <Text style={styles.controlLabel}>
@@ -151,11 +296,9 @@ export default function CallScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.controlBtn}
-            onPress={() => setIsSpeaker(!isSpeaker)}
-          >
-            <View style={[styles.controlIcon, !isSpeaker && styles.controlIconActive]}>
+          {/* Haut-parleur */}
+          <TouchableOpacity style={styles.controlBtn} onPress={toggleSpeaker}>
+            <View style={styles.controlIcon}>
               <Ionicons
                 name={isSpeaker ? 'volume-high' : 'volume-mute'}
                 size={24}
@@ -167,8 +310,25 @@ export default function CallScreen() {
             </Text>
           </TouchableOpacity>
 
+          {/* Caméra (vidéo seulement) */}
           {isVideo && (
-            <TouchableOpacity style={styles.controlBtn}>
+            <TouchableOpacity style={styles.controlBtn} onPress={toggleCamera}>
+              <View style={[styles.controlIcon, isCamOff && styles.controlIconRed]}>
+                <Ionicons
+                  name={isCamOff ? 'videocam-off' : 'videocam'}
+                  size={24}
+                  color="#FFF"
+                />
+              </View>
+              <Text style={styles.controlLabel}>
+                {isCamOff ? 'Cam off' : 'Caméra'}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {/* Retourner caméra */}
+          {isVideo && (
+            <TouchableOpacity style={styles.controlBtn} onPress={switchCamera}>
               <View style={styles.controlIcon}>
                 <Ionicons name="camera-reverse-outline" size={24} color="#FFF" />
               </View>
@@ -177,8 +337,11 @@ export default function CallScreen() {
           )}
         </View>
 
-        {/* Bouton raccrocher */}
-        <TouchableOpacity style={styles.hangupBtn} onPress={endCall}>
+        {/* Raccrocher */}
+        <TouchableOpacity
+          style={styles.hangupBtn}
+          onPress={() => endCall(true)}
+        >
           <Ionicons
             name="call"
             size={30}
@@ -198,14 +361,14 @@ const styles = StyleSheet.create({
   avatarFallback:   { backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
   avatarLetter:     { fontSize: 48, fontWeight: '700', color: '#6C63FF' },
   callerName:       { fontSize: 28, fontWeight: '800', color: '#FFF' },
-  callStatus:       { fontSize: 16, color: '#888' },
-  callTypeBadge:    { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#16161E', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6 },
+  callStatusText:   { fontSize: 16, color: '#888' },
+  callTypeBadge:    { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#16161E', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: '#2A2A3A' },
   callTypeText:     { color: '#FFF', fontSize: 13 },
   controls:         { paddingHorizontal: 24, gap: 32 },
   controlRow:       { flexDirection: 'row', justifyContent: 'space-evenly' },
   controlBtn:       { alignItems: 'center', gap: 8 },
-  controlIcon:      { width: 56, height: 56, borderRadius: 28, backgroundColor: '#16161E', justifyContent: 'center', alignItems: 'center' },
-  controlIconActive:{ backgroundColor: '#2A2A3A' },
+  controlIcon:      { width: 56, height: 56, borderRadius: 28, backgroundColor: '#16161E', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#2A2A3A' },
+  controlIconRed:   { backgroundColor: '#3D1515', borderColor: '#FF4444' },
   controlLabel:     { color: '#888', fontSize: 12 },
-  hangupBtn:        { width: 70, height: 70, borderRadius: 35, backgroundColor: '#FF4444', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', shadowColor: '#FF4444', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.4, shadowRadius: 8, elevation: 8 },
+  hangupBtn:        { width: 72, height: 72, borderRadius: 36, backgroundColor: '#FF4444', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', shadowColor: '#FF4444', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 10 },
 });
