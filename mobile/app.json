@@ -9,27 +9,26 @@
     "assetBundlePatterns": [
       "**/*"
     ],
-
-
     "ios": {
-    "supportsTablet": false,
-    "infoPlist": {
-      "NSCameraUsageDescription": "LinkAI utilise la caméra pour les appels vidéo.",
-      "NSMicrophoneUsageDescription": "LinkAI utilise le micro pour les appels audio."
-    }
- },
+      "supportsTablet": false,
+      "infoPlist": {
+        "NSCameraUsageDescription": "LinkAI utilise la caméra pour les appels vidéo.",
+        "NSMicrophoneUsageDescription": "LinkAI utilise le micro pour les appels audio."
+      }
+    },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#0A0A0F"
-  },
-  "permissions": [
-    "android.permission.CAMERA",
-    "android.permission.RECORD_AUDIO",
-    "android.permission.MODIFY_AUDIO_SETTINGS",
-    "android.permission.INTERNET"
-  ]
-},
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.INTERNET"
+      ],
+      "package": "com.anonymous.linkai"
+    },
     "scheme": "linkai",
     "plugins": [
       "expo-router",
@@ -42,8 +41,8 @@
           "photosPermission": "LinkAI accède à ta galerie pour publier des photos.",
           "cameraPermission": "LinkAI utilise la caméra pour prendre des photos."
         }
-     ],
-     [
+      ],
+      [
         "expo-av",
         {
           "microphonePermission": "LinkAI utilise le micro pour les messages vocaux."
@@ -52,8 +51,12 @@
     ],
     "experiments": {
       "typedRoutes": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "5c984d31-1a94-4ab3-925d-94190203aba0"
+      }
     }
-
   }
 }
-

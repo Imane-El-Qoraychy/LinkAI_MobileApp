@@ -27,14 +27,15 @@ try {
 }
 
 export default function CallScreen() {
-  const params = useLocalSearchParams<{
-    type?:     string;
-    userId?:   string;
-    callType?: string;
-    callId?:   string;
-    channel?:  string;
-    token?:    string;
-  }>();
+ const params = useLocalSearchParams<{
+  type?:     string;
+  userId?:   string;
+  callType?: string;
+  callId?:   string;
+  channel?:  string;
+  token?:    string;
+  uid?:      string;    // ← AJOUTER
+}>();
 
   const { user } = useAuthStore();
   const router   = useRouter();
@@ -49,6 +50,7 @@ export default function CallScreen() {
   const [callId,      setCallId]      = useState<string>('');
   const [agoraToken,  setAgoraToken]  = useState<string>('');
   const [channel,     setChannel]     = useState<string>('');
+   const [agoraUid, setAgoraUid] = useState<number>(0);
 
   const engineRef    = useRef<any>(null);
   // const timerRef     = useRef<ReturnType<typeof setInterval>>();
@@ -62,11 +64,12 @@ export default function CallScreen() {
     if (params.userId) loadUser(params.userId);
 
     if (isIncoming) {
-      // Appel entrant
       setCallId(params.callId!);
       setChannel(params.channel!);
       setAgoraToken(params.token ?? '');
-      joinAgoraChannel(params.channel!, params.token ?? '');
+      const uid = parseInt(params.uid ?? '0');
+      setAgoraUid(uid);
+      joinAgoraChannel(params.channel!, params.token ?? '', uid);
     } else {
       // Appel sortant
       initiateCall();
@@ -107,6 +110,7 @@ export default function CallScreen() {
   };
 
   const initiateCall = async () => {
+   
     if (!params.userId) return;
     try {
       const { data } = await api.post('/calls/initiate', {
@@ -117,9 +121,14 @@ export default function CallScreen() {
       setCallId(data.id);
       setChannel(data.agora_channel);
       setAgoraToken(data.agora_token);
+      setAgoraUid(data.agora_uid ?? 0); 
 
-      await loadUser(params.userId);
-      await joinAgoraChannel(data.agora_channel, data.agora_token);
+      // await loadUser(params.userId);
+      await joinAgoraChannel(
+  data.agora_channel,
+  data.agora_token,
+  data.agora_uid ?? 0
+);
 
     } catch (err: any) {
       Alert.alert('Erreur', 'Impossible d\'initier l\'appel.', [
@@ -127,64 +136,120 @@ export default function CallScreen() {
       ]);
     }
   };
+    
+  const joinAgoraChannel = async (channelName: string,token: string,uid: number) => {
+       const appId = process.env.EXPO_PUBLIC_AGORA_APP_ID ?? '';
 
-  const joinAgoraChannel = async (channelName: string, token: string) => {
-    const appId = process.env.EXPO_PUBLIC_AGORA_APP_ID ?? '';
+       console.log('TOKEN RECU =', token);
+       console.log('UID RECU =', uid);
 
-    if (!AgoraRTC || !appId || token.startsWith('DEV_TOKEN')) {
-      // Mode simulation sans vrai Agora
-      console.log('[Agora] Mode simulation — channel:', channelName);
-      setTimeout(() => {
-        setCallStatus('connected');
-      }, 2000);
-      return;
+  if (!appId) {
+    Alert.alert('Erreur', 'App ID Agora manquant');
+    return;
+  }
+
+  if (token.startsWith('DEV_TOKEN')) {
+    setTimeout(() => setCallStatus('connected'), 2000);
+    return;
+  }
+
+  try {
+    const {
+      createAgoraRtcEngine,
+      ChannelProfileType,
+      ClientRoleType,
+    } = require('react-native-agora');
+
+    const engine = createAgoraRtcEngine();
+    engineRef.current = engine;
+
+    engine.initialize({
+      appId,
+      channelProfile:
+        ChannelProfileType.ChannelProfileCommunication,
+    });
+
+    if (Platform.OS === 'android') {
+      const { PermissionsAndroid } = require('react-native');
+      await PermissionsAndroid.requestMultiple([
+        'android.permission.RECORD_AUDIO',
+        'android.permission.CAMERA',
+      ]);
     }
 
-    try {
-      // Initialiser le moteur Agora
-      const engine = AgoraRTC.createAgoraRtcEngine();
-      engineRef.current = engine;
+    engine.enableAudio();
+    engine.setEnableSpeakerphone(true);
+    engine.adjustRecordingSignalVolume(100);
+    engine.adjustPlaybackSignalVolume(100);
 
-      engine.initialize({
-        appId,
-        channelProfile: AgoraRTC.ChannelProfileType.ChannelProfileCommunication,
-      });
+    if (isVideo) {
+      engine.enableVideo();
+    }
 
-      // Activer audio
-      engine.enableAudio();
-
-      // Activer vidéo si appel vidéo
-      if (isVideo) {
-        engine.enableVideo();
-      }
-
-      // Événements Agora
-      engine.addListener('onUserJoined', (uid: number) => {
-        console.log('[Agora] Utilisateur rejoint :', uid);
+    engine.registerEventHandler({
+      onJoinChannelSuccess: (connection: any, elapsed: number) => {
+        console.log('[Agora] ✅ Canal rejoint');
         setCallStatus('connected');
-      });
+      },
 
-      engine.addListener('onUserOffline', (uid: number) => {
-        console.log('[Agora] Utilisateur parti :', uid);
+      onUserJoined: (_connection: any, remoteUid: number) => {
+        console.log('[Agora] ✅ User joined:', remoteUid);
+        setCallStatus('connected');
+      },
+
+      onUserOffline: (connection: any, remoteUid: number) => {
+        console.log('[Agora] User offline');
         endCall(false);
-      });
+      },
 
-      engine.addListener('onError', (err: number) => {
-        console.log('[Agora] Erreur :', err);
-      });
+      onError: (err: number, msg: string) => {
+        console.log('[Agora] ❌ Error:', err, msg);
 
-      // Rejoindre le channel
-      const uid = Math.floor(Math.random() * 100000);
-      await engine.joinChannel(token, channelName, uid, {});
+        if (err === 110) {
+          Alert.alert(
+            'Token invalide',
+            `UID utilisé: ${uid}\nVérifiez que App ID et Certificate correspondent.`,
+            [{ text: 'OK', onPress: () => router.back() }]
+          );
+        }
+      },
+    });
+     // ← Utiliser l'UID du backend (pas aléatoire)
+    console.log('[Agora] Join channel:',channelName,'UID:',uid);
 
-      console.log('[Agora] Channel rejoint :', channelName);
+    engine.joinChannel(token, channelName, uid, {
+      clientRoleType:ClientRoleType.ClientRoleBroadcaster,
 
-    } catch (e) {
-      console.log('[Agora] Erreur connexion :', e);
-      // Fallback simulation
-      setTimeout(() => setCallStatus('connected'), 2000);
-    }
-  };
+      publishMicrophoneTrack: true,
+      publishCameraTrack: isVideo,
+
+      autoSubscribeAudio: true,
+      autoSubscribeVideo: isVideo,
+    });
+
+  } catch (e: any) {
+    console.log('[Agora] ❌ Exception:', e.message);
+
+  
+  }
+};
+//     // UID numérique unique
+//     const numericUid = Math.floor(Math.random() * 100000) + 1;
+
+//     // Rejoindre le channel
+//     engine.joinChannel(token, channelName, numericUid, {
+//       clientRoleType:         ClientRoleType.ClientRoleBroadcaster,
+//       publishMicrophoneTrack: true,
+//       publishCameraTrack:     isVideo,
+//       autoSubscribeAudio:     true,
+//       autoSubscribeVideo:     isVideo,
+//     });
+
+//   } catch (e: any) {
+//     console.log('[Agora] ❌ Exception :', e.message);
+//     Alert.alert('Erreur Agora', e.message);
+//   }
+// };
 
   const cleanupAgora = async () => {
     try {
@@ -212,27 +277,64 @@ export default function CallScreen() {
   };
 
   // ── Contrôles ─────────────────────────────────────────────
+  // const toggleMute = () => {
+  //   const newMuted = !isMuted;
+  //   setIsMuted(newMuted);
+  //   engineRef.current?.muteLocalAudioStream(newMuted).catch(() => {});
+  // };
+
+  // const toggleCamera = () => {
+  //   const newCamOff = !isCamOff;
+  //   setIsCamOff(newCamOff);
+  //   engineRef.current?.muteLocalVideoStream(newCamOff).catch(() => {});
+  // };
+
+  // const toggleSpeaker = () => {
+  //   const newSpeaker = !isSpeaker;
+  //   setIsSpeaker(newSpeaker);
+  //   engineRef.current?.setEnableSpeakerphone(newSpeaker).catch(() => {});
+  // };
+
+  // const switchCamera = () => {
+  //   engineRef.current?.switchCamera().catch(() => {});
+  // };
+
+
+
+  
   const toggleMute = () => {
-    const newMuted = !isMuted;
-    setIsMuted(newMuted);
-    engineRef.current?.muteLocalAudioStream(newMuted).catch(() => {});
-  };
+  const newMuted = !isMuted;
+  setIsMuted(newMuted);
+  try {
+    engineRef.current?.muteLocalAudioStream(newMuted);
+  } catch {}
+};
 
-  const toggleCamera = () => {
-    const newCamOff = !isCamOff;
-    setIsCamOff(newCamOff);
-    engineRef.current?.muteLocalVideoStream(newCamOff).catch(() => {});
-  };
+const toggleCamera = () => {
+  const newCamOff = !isCamOff;
+  setIsCamOff(newCamOff);
+  try {
+    engineRef.current?.muteLocalVideoStream(newCamOff);
+  } catch {}
+};
 
-  const toggleSpeaker = () => {
-    const newSpeaker = !isSpeaker;
-    setIsSpeaker(newSpeaker);
-    engineRef.current?.setEnableSpeakerphone(newSpeaker).catch(() => {});
-  };
+const toggleSpeaker = () => {
+  const newSpeaker = !isSpeaker;
+  setIsSpeaker(newSpeaker);
+  try {
+    engineRef.current?.setEnableSpeakerphone(newSpeaker);
+  } catch {}
+};
 
-  const switchCamera = () => {
-    engineRef.current?.switchCamera().catch(() => {});
-  };
+const switchCamera = () => {
+  try {
+    engineRef.current?.switchCamera();
+  } catch {}
+};
+
+
+
+///////////////////////////////
 
   const formatDuration = (s: number) => {
     const m = Math.floor(s / 60);

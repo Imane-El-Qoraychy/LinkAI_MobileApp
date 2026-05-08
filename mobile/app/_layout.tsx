@@ -115,16 +115,16 @@ export default function RootLayout() {
 
     // ── Appel entrant ───────────────────────────────────────
     const unsubCall = wsService.on('incoming_call', (data: any) => {
-      const caller   = data.caller?.display_name ?? 'Quelqu\'un';
-      const callType = data.call_type === 'video' ? 'vidéo' : 'audio';
+    const caller   = data.caller?.display_name ?? 'Quelqu\'un';
+    const callType = data.call_type === 'video' ? 'vidéo' : 'audio';
 
-      showNotification({
-        title:      `📞 Appel ${callType}`,
-        body:       `${caller} vous appelle`,
-        icon:       'call',
-        navigateTo: `/call/${data.call_type}?callId=${data.call_id}&channel=${data.agora_channel}`,
-      });
-    });
+  showNotification({
+    title:      `📞 Appel ${callType}`,
+    body:       `${caller} vous appelle`,
+    icon:       'call',
+    navigateTo: `/call/${data.call_type}?callId=${data.call_id}&channel=${data.agora_channel}&token=${data.agora_token}&uid=${data.agora_uid}&callType=${data.call_type}`,
+  });
+});
 
     // ── Message envoyé confirmé ─────────────────────────────
     const unsubSent = wsService.on('message_sent', (data: any) => {

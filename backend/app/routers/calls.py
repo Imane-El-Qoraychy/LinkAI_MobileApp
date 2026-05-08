@@ -21,48 +21,13 @@ from app.websocket.manager import ws_manager
 router = APIRouter()
 
 
-# def generate_agora_token(channel: str, uid: int) -> str:
-#     """
-#     Génère un token Agora pour rejoindre un channel.
-    
-#     En développement sans certificat Agora :
-#     → retourne un token factice
-    
-#     En production :
-#     → utilise le SDK officiel agora-token
-#     """
-#     if not settings.AGORA_APP_ID or not settings.AGORA_APP_CERTIFICATE:
-#         # Mode développement — token factice
-#         print("⚠️  Agora non configuré — token de développement utilisé")
-#         return f"DEV_TOKEN_{channel}_{uid}"
-
-#     try:
-#         from agora_token_builder import RtcTokenBuilder
-#         expiry = int(time.time()) + settings.AGORA_TOKEN_EXPIRY_SECONDS
-#         token  = RtcTokenBuilder.buildTokenWithUid(
-#             settings.AGORA_APP_ID,
-#             settings.AGORA_APP_CERTIFICATE,
-#             channel,
-#             uid,
-#             1,       # role : 1 = publisher
-#             expiry,
-#         )
-#         return token
-#     except ImportError:
-#         print("⚠️  agora-token non installé — token de développement utilisé")
-#         return f"DEV_TOKEN_{channel}_{uid}"
-
 
 
 
 
 def generate_agora_token(channel: str, uid: int) -> str:
-    """
-    Génère un vrai token Agora RTC.
-    Compatible avec toutes les versions de agora-token-builder.
-    """
     if not settings.AGORA_APP_ID or not settings.AGORA_APP_CERTIFICATE:
-        print("⚠️  Agora non configuré — token DEV utilisé")
+        print("⚠️  Agora non configuré")
         return f"DEV_TOKEN_{channel}_{uid}"
 
     try:
@@ -71,35 +36,24 @@ def generate_agora_token(channel: str, uid: int) -> str:
 
         expire = int(time.time()) + settings.AGORA_TOKEN_EXPIRY_SECONDS
 
-        # Essai avec la nouvelle API
-        try:
-            token = RtcTokenBuilder.build_token_with_uid(
-                settings.AGORA_APP_ID,
-                settings.AGORA_APP_CERTIFICATE,
-                channel,
-                uid,
-                1,        # role : 1 = publisher
-                expire,
-                expire,
-            )
-        except AttributeError:
-            # Fallback ancienne API
-            token = RtcTokenBuilder.buildTokenWithUid(
-                settings.AGORA_APP_ID,
-                settings.AGORA_APP_CERTIFICATE,
-                channel,
-                uid,
-                1,
-                expire,
-            )
-
-        print(f"✅ Token Agora généré pour channel : {channel}")
+        # Utilise buildTokenWithUid (ancienne API — celle qui marche)
+        token = RtcTokenBuilder.buildTokenWithUid(
+            settings.AGORA_APP_ID,
+            settings.AGORA_APP_CERTIFICATE,
+            channel,
+            uid,
+            1,       # role publisher
+            expire,  # expire time
+        )
+        print(f"✅ Token Agora : {token[:30]}...")
         return token
 
     except Exception as e:
-        print(f"❌ Erreur génération token Agora : {e}")
+        print(f"❌ Erreur token Agora : {e}")
         return f"DEV_TOKEN_{channel}_{uid}"
+    
 
+    
 
 
 @router.post("/initiate", status_code=201)
@@ -138,8 +92,11 @@ async def initiate_call(
     channel_name = f"call_{uuid.uuid4().hex}"
 
     # UIDs numériques pour Agora (basés sur le hash de l'ID)
+    # hado d claude ghanbdlhome bchat 
+
     initiator_uid = abs(hash(current_user["id"])) % 100000
     recipient_uid = abs(hash(data.recipient_id))  % 100000
+
 
     # Générer les tokens
     initiator_token = generate_agora_token(channel_name, initiator_uid)
@@ -168,13 +125,14 @@ async def initiate_call(
         "call_type":     data.call_type,
         "agora_channel": channel_name,
         "agora_token":   recipient_token,
+        "agora_uid":     recipient_uid,           # ← AJOUTER
         "agora_app_id":  call_doc["agora_app_id"],
         "caller": {
             "id":           current_user["id"],
             "display_name": current_user.get("display_name", ""),
             "avatar_url":   current_user.get("avatar_url", ""),
         }
-    }
+}
 
     delivered = await ws_manager.send_to_user(
         data.recipient_id, notification
@@ -185,15 +143,16 @@ async def initiate_call(
 
     # Retourner les infos à l'appelant
     return {
-        "id":            call_doc["_id"],
-        "call_type":     data.call_type,
-        "agora_channel": channel_name,
-        "agora_token":   initiator_token,
-        "agora_app_id":  call_doc["agora_app_id"],
-        "status":        "ongoing",
-        "recipient":     recipient,
-        "notified":      delivered,
-    }
+        "id":             call_doc["_id"],
+        "call_type":      data.call_type,
+        "agora_channel":  channel_name,
+        "agora_token":    initiator_token,
+        "agora_app_id":   call_doc["agora_app_id"],
+        "agora_uid":      initiator_uid,          # ← AJOUTER
+        "status":         "ongoing",
+        "recipient":      recipient,
+        "notified":       delivered,
+}
 
 
 @router.post("/{call_id}/end", response_model=MessageOK)
