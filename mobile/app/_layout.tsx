@@ -49,6 +49,7 @@ export default function RootLayout() {
         title: '🧪 Test notification',
         body:  'Si tu vois ceci, ça marche !',
         icon:  'notifications',
+        
       });
     }, 3000);
 
@@ -125,6 +126,13 @@ export default function RootLayout() {
     navigateTo: `/call/${data.call_type}?callId=${data.call_id}&channel=${data.agora_channel}&token=${data.agora_token}&uid=${data.agora_uid}&callType=${data.call_type}`,
   });
 });
+
+    //--------------------
+    const unsubCallEnded = wsService.on('call_ended', (data: any) => {
+      console.log('[WS] call_ended reçu :', data.call_id);
+      // Naviguer vers l'arrière si on est sur l'écran d'appel
+      router.back();
+    });
 
     // ── Message envoyé confirmé ─────────────────────────────
     const unsubSent = wsService.on('message_sent', (data: any) => {

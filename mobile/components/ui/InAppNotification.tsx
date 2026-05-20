@@ -17,11 +17,13 @@ interface Props {
   icon?:     keyof typeof Ionicons.glyphMap;
   onPress?:  () => void;
   onDismiss: () => void;
+  duration?: number;    // ← AJOUTER
 }
 
 export default function InAppNotification({
   visible, title, body, icon = 'notifications',
   onPress, onDismiss,
+  duration,
 }: Props) {
   const translateY = useRef(new Animated.Value(-120)).current;
   const opacity    = useRef(new Animated.Value(0)).current;
@@ -29,7 +31,8 @@ export default function InAppNotification({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    if (visible) {
+    if (!visible) return;
+
       // Apparition
       Animated.parallel([
         Animated.spring(translateY, {
@@ -46,11 +49,13 @@ export default function InAppNotification({
       ]).start();
 
       // Disparition automatique après 4 secondes
-      timer.current = setTimeout(() => {
-        hide();
-      }, 4000);
-    }
+   // Remplace 4000 par 8000 pour les appels
+    const isCall = icon === 'call';
 
+    timer.current = setTimeout(() => {
+      hide();
+    }, isCall ? 30000 : 8000);
+    
     return () => {
       if (timer.current) clearTimeout(timer.current);
     };

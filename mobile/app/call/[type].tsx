@@ -13,6 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { wsService } from '../../services/websocket';
+import { RtcSurfaceView, VideoSourceType } from 'react-native-agora';
 
 // Import conditionnel Agora
 let AgoraEngine: any = null;
@@ -50,16 +51,21 @@ export default function CallScreen() {
   const [callId,      setCallId]      = useState<string>('');
   const [agoraToken,  setAgoraToken]  = useState<string>('');
   const [channel,     setChannel]     = useState<string>('');
-   const [agoraUid, setAgoraUid] = useState<number>(0);
-
+  const [agoraUid, setAgoraUid] = useState<number>(0);
+  const [remoteUid, setRemoteUid] = useState<number>(0);
+  
   const engineRef    = useRef<any>(null);
+  const callIdRef = useRef<string>('');
+
   // const timerRef     = useRef<ReturnType<typeof setInterval>>();
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const startTimeRef = useRef<number>(0);
 
   const isVideo    = params.callType === 'video' || params.type === 'video';
   const isIncoming = !!params.callId;
-
+  useEffect(() => {
+    callIdRef.current = callId;
+  }, [callId]);
   useEffect(() => {
     if (params.userId) loadUser(params.userId);
 
@@ -76,11 +82,12 @@ export default function CallScreen() {
     }
 
     // Écouter la fin d'appel
-    const unsub = wsService.on('call_ended', (data: any) => {
-      if (data.call_id === callId) {
-        endCall(false);
-      }
-    });
+   const unsub = wsService.on('call_ended', (data: any) => {
+    console.log('[WS] call_ended reçu :', data.call_id, 'mon callId:', callIdRef.current);
+    if (data.call_id === callIdRef.current || !callIdRef.current) {
+      endCall(false);
+    }
+  });
 
     return () => {
       unsub();
@@ -192,10 +199,11 @@ export default function CallScreen() {
         setCallStatus('connected');
       },
 
-      onUserJoined: (_connection: any, remoteUid: number) => {
-        console.log('[Agora] ✅ User joined:', remoteUid);
-        setCallStatus('connected');
-      },
+      onUserJoined: (connection: any, remoteUid: number) => {
+          console.log('[Agora] ✅ Remote user joined:', remoteUid);
+          setRemoteUid(remoteUid);
+          setCallStatus('connected');
+     },
 
       onUserOffline: (connection: any, remoteUid: number) => {
         console.log('[Agora] User offline');
@@ -345,7 +353,7 @@ const switchCamera = () => {
     <View style={[styles.container, { paddingTop: insets.top }]}>
 
       {/* Info appelant */}
-      <View style={styles.callerSection}>
+      {/* <View style={styles.callerSection}>
         {otherUser?.avatar_url ? (
           <Image source={{ uri: otherUser.avatar_url }} style={styles.avatar} />
         ) : (
@@ -378,7 +386,54 @@ const switchCamera = () => {
             {isVideo ? 'Appel vidéo' : 'Appel audio'}
           </Text>
         </View>
-      </View>
+      </View> */}
+
+
+      {/* Zone vidéo */}
+      {isVideo && callStatus === 'connected' ? (
+        <View style={styles.videoContainer}>
+          {/* Vidéo distante (grande) */}
+          {remoteUid !== 0 && (
+            <RtcSurfaceView
+              style={styles.remoteVideo}
+              canvas={{ uid: remoteUid, sourceType: VideoSourceType.VideoSourceRemote }}
+            />
+          )}
+          {/* Ma vidéo (petite, en haut à droite) */}
+          <RtcSurfaceView
+            style={styles.localVideo}
+            canvas={{ uid: 0, sourceType: VideoSourceType.VideoSourceCamera }}
+          />
+        </View>
+      ) : (
+          /* Vue audio normale */
+          <View style={styles.callerSection}>
+            {otherUser?.avatar_url ? (
+              <Image source={{ uri: otherUser.avatar_url }} style={styles.avatar} />
+            ) : (
+              <View style={[styles.avatar, styles.avatarFallback]}>
+                <Text style={styles.avatarLetter}>
+                  {otherUser?.display_name?.[0]?.toUpperCase() ?? '?'}
+                </Text>
+              </View>
+            )}
+            <Text style={styles.callerName}>{otherUser?.display_name ?? '...'}</Text>
+            <Text style={styles.callStatusText}>
+              {callStatus === 'calling'
+                ? (isIncoming ? '📞 Appel entrant...' : '📞 Appel en cours...')
+                : callStatus === 'connected' ? formatDuration(duration)
+                : '✅ Appel terminé'}
+            </Text>
+            <View style={styles.callTypeBadge}>
+              <Ionicons name={isVideo ? 'videocam' : 'call'} size={14} color="#FFF" />
+              <Text style={styles.callTypeText}>
+                {isVideo ? 'Appel vidéo' : 'Appel audio'}
+              </Text>
+            </View>
+          </View>
+        )}
+
+      {/* ////////////////////////////////////////////////////// */}
 
       {/* Contrôles */}
       <View style={[styles.controls, { paddingBottom: insets.bottom + 24 }]}>
@@ -473,4 +528,7 @@ const styles = StyleSheet.create({
   controlIconRed:   { backgroundColor: '#3D1515', borderColor: '#FF4444' },
   controlLabel:     { color: '#888', fontSize: 12 },
   hangupBtn:        { width: 72, height: 72, borderRadius: 36, backgroundColor: '#FF4444', justifyContent: 'center', alignItems: 'center', alignSelf: 'center', shadowColor: '#FF4444', shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.4, shadowRadius: 10, elevation: 10 },
+  videoContainer: { flex: 1, backgroundColor: '#000', position: 'relative' },
+  remoteVideo:    { flex: 1, width: '100%' },
+  localVideo:     { position: 'absolute', top: 20, right: 16, width: 100, height: 140, borderRadius: 12, borderWidth: 2, borderColor: '#6C63FF' },
 });
