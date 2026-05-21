@@ -294,6 +294,20 @@ async def toggle_like(
             {"_id": post_id},
             {"$inc": {"likes_count": 1}}
         )
+
+         # ── Notification ─────────────────────
+        if not existing_like and post["author_id"] != current_user["id"]:
+            from app.services.notification_service import create_notification
+            sender = current_user.get("display_name", current_user.get("username", ""))
+            await create_notification(
+                db           = db,
+                recipient_id = post["author_id"],
+                sender_id    = current_user["id"],
+                notif_type   = "like",
+                preview_text = f"{sender} a aimé votre publication.",
+                post_id      = post_id,
+      )
+
         return MessageOK(message="Publication likée.")
 
 @router.get("/{post_id}/likes")
@@ -363,7 +377,18 @@ async def add_comment(
         {"_id": post_id},
         {"$inc": {"comments_count": 1}}
     )
-
+    # ── Notification commentaire ─────────────────
+    if post["author_id"] != current_user["id"]:
+        from app.services.notification_service import create_notification
+        sender = current_user.get("display_name", current_user.get("username", ""))
+        await create_notification(
+            db           = db,
+            recipient_id = post["author_id"],
+            sender_id    = current_user["id"],
+            notif_type   = "comment",
+            preview_text = f"{sender} a commenté : {data.content[:40]}",
+            post_id      = post_id,
+        )
     comment_doc["id"]     = comment_doc["_id"]
     comment_doc["author"] = {**current_user}
     return comment_doc

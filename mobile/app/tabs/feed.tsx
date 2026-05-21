@@ -12,6 +12,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFeedStore } from '../../store/feedStore';
 import PostCard from '../../components/feed/PostCard';
+import { useNotificationStore } from '../../store/notificationStore';
+import { useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';//chat
 
 export default function FeedScreen() {
   const {
@@ -21,6 +24,8 @@ export default function FeedScreen() {
   } = useFeedStore();
 
   const insets = useSafeAreaInsets();
+  const { unreadCount } = useNotificationStore();
+  const router = useRouter();
 
   // Charger le feed au premier affichage
   useFocusEffect(
@@ -33,24 +38,41 @@ export default function FeedScreen() {
     <View style={[styles.container, { paddingTop: insets.top }]}>
 
       {/* ── Header ── */}
-      <View style={styles.header}>
-        <Text style={styles.logo}>LinkAI</Text>
 
-        {/* Tabs Following / Global */}
-        <View style={styles.tabs}>
-          {(['following', 'global'] as const).map(type => (
-            <TouchableOpacity
-              key={type}
-              onPress={() => setFeedType(type)}
-              style={[styles.tab, feedType === type && styles.tabActive]}
-            >
-              <Text style={[styles.tabText, feedType === type && styles.tabTextActive]}>
-                {type === 'following' ? 'Abonnements' : 'Global'}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
+<View style={styles.header}>
+  <Text style={styles.logo}>LinkAI</Text>
+
+  {/* Notifications bell */}
+  <TouchableOpacity
+    style={styles.notifBtn}
+    onPress={() => router.push('/notifications' as any)}
+  >
+    <Ionicons name="notifications-outline" size={26} color="#FFF" />
+    {unreadCount > 0 && (
+      <View style={styles.notifBadge}>
+        <Text style={styles.notifBadgeText}>
+          {unreadCount > 9 ? '9+' : unreadCount}
+        </Text>
       </View>
+    )}
+  </TouchableOpacity>
+
+  {/* Tabs */}
+  <View style={styles.tabs}>
+    {(['following', 'global'] as const).map(type => (
+      <TouchableOpacity
+        key={type}
+        onPress={() => setFeedType(type)}
+        style={[styles.tab, feedType === type && styles.tabActive]}
+      >
+        <Text style={[styles.tabText, feedType === type && styles.tabTextActive]}>
+          {type === 'following' ? 'Abonnements' : 'Global'}
+        </Text>
+      </TouchableOpacity>
+    ))}
+  </View>
+</View>
+       
 
       {/* ── Liste des posts ── */}
       <FlatList
@@ -110,4 +132,7 @@ const styles = StyleSheet.create({
   empty:           { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40, marginTop: 80 },
   emptyText:       { color: '#555', textAlign: 'center', fontSize: 15 },
   separator:       { height: 1, backgroundColor: '#16161E' },
+  notifBtn:       { position: 'absolute', right: 16, top: 10 },
+  notifBadge:     { position: 'absolute', top: -4, right: -6, backgroundColor: '#FF4444', borderRadius: 10, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+  notifBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
 });

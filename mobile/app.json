@@ -6,46 +6,53 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0A0A0F"
+    },
     "assetBundlePatterns": [
       "**/*"
     ],
     "ios": {
       "supportsTablet": false,
+      "bundleIdentifier": "com.linkai.app",
       "infoPlist": {
-        "NSCameraUsageDescription": "LinkAI utilise la caméra pour les appels vidéo.",
-        "NSMicrophoneUsageDescription": "LinkAI utilise le micro pour les appels audio."
+        "NSCameraUsageDescription": "LinkAI utilise la caméra pour les appels vidéo et publications.",
+        "NSMicrophoneUsageDescription": "LinkAI utilise le micro pour les appels et messages vocaux.",
+        "NSPhotoLibraryUsageDescription": "LinkAI accède à la galerie pour publier du contenu."
       }
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0A0A0F"
+        "backgroundColor": "#6C63FF"
       },
+      "package": "com.linkai.app",
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
-        "android.permission.INTERNET"
-      ],
-      "package": "com.anonymous.linkai"
+        "android.permission.INTERNET",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ]
     },
     "scheme": "linkai",
     "plugins": [
       "expo-router",
       "expo-secure-store",
-      "expo-font",
-      "expo-asset",
       [
         "expo-image-picker",
         {
-          "photosPermission": "LinkAI accède à ta galerie pour publier des photos.",
-          "cameraPermission": "LinkAI utilise la caméra pour prendre des photos."
+          "photosPermission": "LinkAI accède à ta galerie pour publier.",
+          "cameraPermission": "LinkAI utilise ta caméra pour publier."
         }
       ],
       [
         "expo-av",
         {
-          "microphonePermission": "LinkAI utilise le micro pour les messages vocaux."
+          "microphonePermission": "LinkAI utilise le micro pour les vocaux et appels."
         }
       ]
     ],

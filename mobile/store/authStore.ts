@@ -53,15 +53,23 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: async () => {
     try {
-      const r = await SecureStore.getItemAsync(KEYS.REFRESH_TOKEN);
-      if (r) await api.post('/auth/logout', { refresh_token: r }).catch(() => {});
+      const refreshToken = await SecureStore.getItemAsync(KEYS.REFRESH_TOKEN);
+      if (refreshToken) {
+        // Appel backend pour révoquer le token
+        await api.post('/auth/logout', { refresh_token: refreshToken }).catch(() => {});
+      }
     } finally {
+      // Nettoyer les tokens
       await SecureStore.deleteItemAsync(KEYS.ACCESS_TOKEN);
       await SecureStore.deleteItemAsync(KEYS.REFRESH_TOKEN);
-      set({ user: null, isAuthenticated: false });
+
+      // Vider l'état auth UNIQUEMENT (pas l'user en base)
+      set({ user: null, isAuthenticated: false, error: null });
+
+      // Le _layout.tsx détecte isAuthenticated = false
+      // et redirige automatiquement vers /auth/login
     }
   },
-
   loadUser: async () => {
     set({ isLoading: true });
     try {

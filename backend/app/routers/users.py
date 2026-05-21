@@ -239,9 +239,18 @@ async def follow_user(
             {"_id": current_user["id"]},
             {"$inc": {"following_count": 1}}
         )
-
-    message = "Demande envoyée." if follow_status == "pending" else "Abonnement effectué."
-    return MessageOK(message=message)
+     # ── Notification follow ─────────────────
+        from app.services.notification_service import create_notification
+        sender = current_user.get("display_name", current_user.get("username", ""))
+        await create_notification(
+            db           = db,
+            recipient_id = user_id,
+            sender_id    = current_user["id"],
+            notif_type   = "follow",
+            preview_text = f"{sender} a commencé à vous suivre.",
+        )
+        message = "Demande envoyée." if follow_status == "pending" else "Abonnement effectué."
+        return MessageOK(message=message)
 
 
 @router.delete("/{user_id}/follow", response_model=MessageOK)

@@ -1,171 +1,158 @@
+/**
+ * app/_layout.tsx
+ * Layout racine — Auth guard + WebSocket + Notifications
+ */
 import { Stack, useRouter } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuthStore } from '../store/authStore';
 import { wsService } from '../services/websocket';
 import { useNotificationStore } from '../store/notificationStore';
-import InAppNotification from '../components/ui/InAppNotification';
+import InAppNotificationBanner from '../components/ui/InAppNotification';
 
 export default function RootLayout() {
-  const { loadUser, isAuthenticated } = useAuthStore();
+  const { isAuthenticated, isLoading, loadUser } = useAuthStore();
   const {
-    visible, title, body, icon, navigateTo,
-    showNotification, hideNotification,
-    incrementMessages, incrementNotifs,
+    showBanner, hideBanner, addNotification,
+    fetchUnreadCount,
   } = useNotificationStore();
 
-  const router = useRouter();
+  const router         = useRouter();
+  const prevAuthRef    = useRef<boolean | null>(null);
 
+  // Chargement initial
   useEffect(() => {
     loadUser();
   }, []);
 
-  // WebSocket + notifications
+  // Auth guard + WS
   useEffect(() => {
+    if (isLoading) return;
+
+    const wasAuth = prevAuthRef.current;
+    prevAuthRef.current = isAuthenticated;
+
     if (!isAuthenticated) {
+      // Déconnexion → fermer WS + aller login
       wsService.disconnect();
-      return;
+      if (wasAuth !== null) {
+        // Remplace l'historique pour empêcher le retour
+        router.replace('/auth/login');
+      }
+    } else {
+      // Connexion → ouvrir WS + charger badge
+      wsService.connect();
+      fetchUnreadCount();
+      setupWebSocketListeners();
     }
+  }, [isAuthenticated, isLoading]);
 
-    wsService.connect();
-
-    // TEST IMMÉDIAT
-    setTimeout(() => {
-      console.log('[TEST] WS connecté ?', wsService.isConnected);
-      
-      // Écouter TOUT ce qui arrive
-      wsService.on('*', (data: any) => {
-        console.log('[WS REÇU]', JSON.stringify(data).slice(0, 100));
-      });
-
-      // Envoyer un ping pour tester
-      const sent = wsService.send({ type: 'ping' });
-      console.log('[TEST] Ping envoyé ?', sent);
-    }, 2000);
-
-    // Déclencher une notification test après 3 secondes
-    setTimeout(() => {
-      console.log('[TEST] Affichage notification test...');
-      showNotification({
-        title: '🧪 Test notification',
-        body:  'Si tu vois ceci, ça marche !',
-        icon:  'notifications',
-        
-      });
-    }, 3000);
-
-    // const unsubAll = wsService.on('*', (data: any) => {
-    //   console.log('[WS]', data.type, JSON.stringify(data).slice(0, 80));
-    // });
-
-    // ── Nouveau message ─────────────────────────────────────
-    // const unsubMessage = wsService.on('new_message', (data: any) => {
-    //   const msg    = data.message;
-    //   const sender = msg.sender?.display_name ?? msg.sender?.username ?? 'Quelqu\'un';
-    //   const text   = msg.content ?? `[${msg.msg_type}]`;
-
-    //   incrementMessages();
-    //   showNotification({
-    //     title:      `💬 ${sender}`,
-    //     body:       text,
-    //     icon:       'chatbubble',
-    //     navigateTo: `/chat/${msg.conversation_id}`,
-    //   });
-    // });
-
-    const unsubMessage = wsService.on('new_message', (data: any) => {
-      console.log('[WS] new_message reçu !', JSON.stringify(data).slice(0, 80));
-      
+  const setupWebSocketListeners = () => {
+    // ── Nouveau message ──────────────────────────────────
+    const unsubMsg = wsService.on('new_message', (data: any) => {
       const msg    = data.message;
       const sender = msg?.sender?.display_name ?? msg?.sender?.username ?? 'Quelqu\'un';
-      const text   = msg?.content ?? `[${msg?.msg_type}]`;
+      const text   = msg?.content ?? `[${msg?.msg_type ?? 'media'}]`;
 
-      console.log('[WS] Affichage notification pour :', sender, text);
-      
-      showNotification({
+      addNotification({
+        id:              `ws_${Date.now()}`,
+        sender:          msg.sender,
+        notif_type:      msg.msg_type === 'audio' ? 'voice_message'
+                       : msg.msg_type === 'image' ? 'image_message'
+                       : 'message',
+        preview_text:    text,
+        is_read:         false,
+        conversation_id: msg.conversation_id,
+        created_at:      new Date().toISOString(),
+      });
+
+      showBanner({
         title:      `💬 ${sender}`,
         body:       text,
-        icon:       'chatbubble',
-        navigateTo: `/chat/${msg?.conversation_id}`,
+        icon:       'chatbubbles',
+        navigateTo: `/chat/${msg.conversation_id}`,
+        duration:   6000,
       });
     });
 
-    const unsubAll = wsService.on('*', (data: any) => {
-      console.log('[WS]', data.type, JSON.stringify(data).slice(0, 80));
-      console.log('[WS ALL]', data.type);
-    }); 
-
-    // ── Notification générale ───────────────────────────────
+    // ── Notification générale ────────────────────────────
     const unsubNotif = wsService.on('notification', (data: any) => {
       const notif  = data.notification;
-      const sender = notif.sender?.display_name ?? 'Quelqu\'un';
-      const icons: Record<string, string> = {
+      const sender = notif?.sender?.display_name ?? 'Quelqu\'un';
+
+      const ICONS: Record<string, string> = {
         like:    'heart',
         comment: 'chatbubble',
         follow:  'person-add',
-        message: 'chatbubble',
-        call:    'call',
+        mention: 'at',
       };
 
-      incrementNotifs();
-      showNotification({
-        title: `${sender}`,
-        body:  notif.preview_text ?? 'Nouvelle notification',
-        icon:  icons[notif.notif_type] ?? 'notifications',
+      addNotification({ ...notif, id: notif._id ?? `ws_${Date.now()}` });
+
+      showBanner({
+        title:      sender,
+        body:       notif.preview_text ?? 'Nouvelle notification',
+        icon:       ICONS[notif.notif_type] ?? 'notifications',
+        navigateTo: notif.post_id ? `/post/${notif.post_id}` : null,
+       // navigateTo: undefined,
+        duration:   5000,
       });
     });
 
-    // ── Appel entrant ───────────────────────────────────────
+    // ── Appel entrant ────────────────────────────────────
     const unsubCall = wsService.on('incoming_call', (data: any) => {
-    const caller   = data.caller?.display_name ?? 'Quelqu\'un';
-    const callType = data.call_type === 'video' ? 'vidéo' : 'audio';
+      const caller   = data.caller?.display_name ?? 'Quelqu\'un';
+      const callType = data.call_type === 'video' ? 'vidéo' : 'audio';
 
-  showNotification({
-    title:      `📞 Appel ${callType}`,
-    body:       `${caller} vous appelle`,
-    icon:       'call',
-    navigateTo: `/call/${data.call_type}?callId=${data.call_id}&channel=${data.agora_channel}&token=${data.agora_token}&uid=${data.agora_uid}&callType=${data.call_type}`,
-  });
-});
+      addNotification({
+        id:         `ws_call_${Date.now()}`,
+        sender:     data.caller,
+        notif_type: 'call_incoming',
+        preview_text: `${caller} vous appelle`,
+        is_read:    false,
+        call_id:    data.call_id,
+        created_at: new Date().toISOString(),
+      });
 
-    //--------------------
-    const unsubCallEnded = wsService.on('call_ended', (data: any) => {
-      console.log('[WS] call_ended reçu :', data.call_id);
-      // Naviguer vers l'arrière si on est sur l'écran d'appel
-      router.back();
+      showBanner({
+        title:      `📞 Appel ${callType} entrant`,
+        body:       `${caller} vous appelle — Appuyez pour répondre`,
+        icon:       'call',
+        duration:   30000,
+        navigateTo: `/call/${data.call_type}?callId=${data.call_id}&channel=${data.agora_channel}&token=${data.agora_token}&uid=${data.agora_uid ?? 0}&callType=${data.call_type}`,
+      });
     });
 
-    // ── Message envoyé confirmé ─────────────────────────────
-    const unsubSent = wsService.on('message_sent', (data: any) => {
-      console.log('[WS] Message livré :', data.status);
+    // ── Appel terminé ────────────────────────────────────
+    const unsubCallEnd = wsService.on('call_ended', (data: any) => {
+      hideBanner();
     });
 
     return () => {
-      unsubMessage();
+      unsubMsg();
       unsubNotif();
       unsubCall();
-      unsubSent();
+      unsubCallEnd();
     };
-  }, [isAuthenticated]);
+  };
 
   return (
     <>
       <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="auth"  />
-        <Stack.Screen name="tabs"  />
+        <Stack.Screen name="index"         />
+        <Stack.Screen name="auth"          />
+        <Stack.Screen name="tabs"          />
+        <Stack.Screen name="notifications" />
+        <Stack.Screen name="post"          />
+        <Stack.Screen name="profile"       />
+        <Stack.Screen name="chat"          />
+        <Stack.Screen name="call"          />
+        <Stack.Screen name="followers"     />
       </Stack>
 
-      {/* Notification in-app visible dans toute l'app */}
-      <InAppNotification
-        visible={visible}
-        title={title}
-        body={body}
-        icon={icon as any}
-        onDismiss={hideNotification}
-        onPress={() => {
-          if (navigateTo) {
-            router.push(navigateTo as any);
-          }
+      {/* Banner global */}
+      <InAppNotificationBanner
+        onPress={(nav) => {
+          if (nav) router.push(nav as any);
         }}
       />
     </>
