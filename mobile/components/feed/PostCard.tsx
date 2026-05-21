@@ -9,6 +9,7 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useFeedStore } from '../../store/feedStore';
+import { Share } from 'react-native';
 
 const { width: SCREEN_W } = Dimensions.get('window');
 
@@ -30,6 +31,21 @@ interface Props {
 export default function PostCard({ post }: Props) {
   const { toggleLike } = useFeedStore();
   const router = useRouter();
+
+  // Remplace le bouton share
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: post.caption
+          ? `${post.caption}\n\nVoir sur LinkAI`
+          : 'Regarde ce post sur LinkAI !',
+        url: post.media_url,
+        title: 'LinkAI',
+      });
+    } catch (e) {
+      console.log('Erreur share:', e);
+    }
+  };
 
   const authorName = post.author?.display_name ?? post.author?.username ?? '?';
 
@@ -67,7 +83,9 @@ export default function PostCard({ post }: Props) {
       <View style={styles.actions}>
         <TouchableOpacity
           style={styles.actionBtn}
-          onPress={() => toggleLike(post.id)}
+          onPress={() => {toggleLike(post.id);
+            router.push(`/post/likes/${post.id}` as any);
+          }}
         >
           <Ionicons
             name={post.is_liked ? 'heart' : 'heart-outline'}
@@ -84,7 +102,8 @@ export default function PostCard({ post }: Props) {
             <Text style={styles.count}>{post.comments_count}</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.actionBtn}>
+        {/* // Bouton share */}
+        <TouchableOpacity style={styles.actionBtn} onPress={handleShare}>
           <Ionicons name="paper-plane-outline" size={24} color="#FFF" />
         </TouchableOpacity>
       </View>
@@ -107,6 +126,7 @@ export default function PostCard({ post }: Props) {
           ))}
         </View>
       )}
+
 
     </View>
   );

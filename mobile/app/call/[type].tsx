@@ -97,18 +97,51 @@ export default function CallScreen() {
   }, []);
 
   // Timer durée
-  useEffect(() => {
-    if (callStatus === 'connected') {
-      startTimeRef.current = Date.now();
-      timerRef.current = setInterval(() => {
-        setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
-      }, 1000);
-    }
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, [callStatus]);
+  // useEffect(() => {
+  //   if (callStatus === 'connected') {
+  //     startTimeRef.current = Date.now();
+  //     timerRef.current = setInterval(() => {
+  //       setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
+  //     }, 1000);
+  //   }
+  //   return () => {
+  //     if (timerRef.current) clearInterval(timerRef.current);
+  //   };
+  // }, [callStatus]);
 
+  // useEffect(() => {
+  //   if (callStatus !== 'connected') return;
+
+  //   // Démarrer le timer SEULEMENT quand connecté
+  //   startTimeRef.current = Date.now();
+  //   timerRef.current = setInterval(() => {
+  //     setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
+  //   }, 1000);
+
+  //   return () => {
+  //     if (timerRef.current) {
+  //       clearInterval(timerRef.current);
+  //       timerRef.current = null;
+  //     }
+  //   };
+  // }, [callStatus]); // ← dépend de callStatus
+  useEffect(() => {
+  if (callStatus !== 'connected') return;
+  if (remoteUid === 0) return; // 👈 AJOUT MINIMAL
+
+  startTimeRef.current = Date.now();
+
+  timerRef.current = setInterval(() => {
+    setDuration(Math.floor((Date.now() - startTimeRef.current) / 1000));
+  }, 1000);
+
+  return () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+}, [callStatus, remoteUid]);
   const loadUser = async (userId: string) => {
     try {
       const { data } = await api.get(`/users/${userId}`);
@@ -281,7 +314,14 @@ export default function CallScreen() {
 
     await cleanupAgora();
     setCallStatus('ended');
-    setTimeout(() => router.back(), 800);
+    // setTimeout(() => router.back(), 800);
+    setTimeout(() => {
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/'); // ou ton home/chat
+      }
+    }, 800);
   };
 
   // ── Contrôles ─────────────────────────────────────────────
@@ -310,12 +350,26 @@ export default function CallScreen() {
 
 
   
-  const toggleMute = () => {
+//   const toggleMute = () => {
+//   const newMuted = !isMuted;
+//   setIsMuted(newMuted);
+//   try {
+//     engineRef.current?.muteLocalAudioStream(newMuted);
+//   } catch {}
+// };
+
+const toggleMute = async () => {
   const newMuted = !isMuted;
   setIsMuted(newMuted);
   try {
-    engineRef.current?.muteLocalAudioStream(newMuted);
-  } catch {}
+    if (engineRef.current) {
+      // Utilise muteLocalAudioStream (pas adjustRecordingSignalVolume)
+      await engineRef.current.muteLocalAudioStream(newMuted);
+      console.log('[Agora] Micro', newMuted ? 'coupé' : 'activé');
+    }
+  } catch (e) {
+    console.log('[Agora] Erreur micro:', e);
+  }
 };
 
 const toggleCamera = () => {
@@ -418,17 +472,17 @@ const switchCamera = () => {
               </View>
             )}
             <Text style={styles.callerName}>{otherUser?.display_name ?? '...'}</Text>
-            <Text style={styles.callStatusText}>
-              {callStatus === 'calling'
-                ? (isIncoming ? '📞 Appel entrant...' : '📞 Appel en cours...')
-                : callStatus === 'connected' ? formatDuration(duration)
-                : '✅ Appel terminé'}
-            </Text>
-            <View style={styles.callTypeBadge}>
-              <Ionicons name={isVideo ? 'videocam' : 'call'} size={14} color="#FFF" />
-              <Text style={styles.callTypeText}>
-                {isVideo ? 'Appel vidéo' : 'Appel audio'}
+              <Text style={styles.callStatusText}>
+                {callStatus === 'calling'
+                  ? (isIncoming ? '📞 Appel entrant...' : '⏳ Connexion...')
+                  : callStatus === 'connected' ? formatDuration(duration)
+                  : '✅ Appel terminé'}
               </Text>
+            <View style={styles.callTypeBadge}>
+                <Ionicons name={isVideo ? 'videocam' : 'call'} size={14} color="#FFF" />
+                <Text style={styles.callTypeText}>
+                  {isVideo ? 'Appel vidéo' : 'Appel audio'}
+                </Text>
             </View>
           </View>
         )}

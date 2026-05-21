@@ -39,7 +39,7 @@ export default function UserProfileScreen() {
 
       // Vérifier si je suis cet utilisateur
       const followingRes = await api.get(`/users/${me?.id}/following`).catch(() => ({ data: [] }));
-      setIsFollowing(followingRes.data.some((u: any) => u.id === id));
+      setIsFollowing(followingRes.data.some((u: any) => (u.id || u._id) === id));
 
       // Charger les posts via le feed global
       const feedRes = await api.get('/feed/global?limit=50').catch(() => ({ data: { posts: [] } }));
@@ -114,14 +114,14 @@ export default function UserProfileScreen() {
 
         <View style={styles.stats}>
           {[
-            { label: 'Posts',      value: profile.posts_count },
-            { label: 'Abonnés',   value: profile.followers_count },
-            { label: 'Abonnements', value: profile.following_count },
-          ].map(({ label, value }) => (
-            <View key={label} style={styles.stat}>
+            { label: 'Posts',        value: profile.posts_count,     action: null },
+            { label: 'Abonnés',      value: profile.followers_count, action: () => router.push(`/followers/${profile.id}?type=followers` as any) },
+            { label: 'Abonnements',  value: profile.following_count, action: () => router.push(`/followers/${profile.id}?type=following` as any) },
+          ].map(({ label, value, action }) => (
+            <TouchableOpacity key={label} style={styles.stat} onPress={action ?? undefined}>
               <Text style={styles.statValue}>{value}</Text>
               <Text style={styles.statLabel}>{label}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       </View>

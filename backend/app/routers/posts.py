@@ -296,6 +296,21 @@ async def toggle_like(
         )
         return MessageOK(message="Publication likée.")
 
+@router.get("/{post_id}/likes")
+async def get_post_likes(
+    post_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Retourne la liste des utilisateurs qui ont liké un post."""
+    users = []
+    async for like in db.likes.find({"post_id": post_id}):
+        user = await db.users.find_one({"_id": like["user_id"]})
+        if user:
+            user["id"] = str(user["_id"])
+            user.pop("hashed_password", None)
+            users.append(user)
+    return users
 
 # ════════════════════════════════════════════════════════════
 # COMMENTAIRES

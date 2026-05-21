@@ -68,9 +68,10 @@ export default function ProfileTab() {
 
 
   const loadMyPosts = async () => {
+    if (!user) return;
     try {
-      const { data } = await api.get('/feed/global?limit=50');
-      setPosts(data.posts.filter((p: any) => p.author?.id === user?.id));
+      const { data } = await api.get(`/users/${user.id}/posts`);
+      setPosts(data);
     } catch {
       setPosts([]);
     }
@@ -124,14 +125,14 @@ export default function ProfileTab() {
         </TouchableOpacity>
         <View style={styles.stats}>
           {[
-            { label: 'Posts',       value: user.posts_count },
-            { label: 'Abonnés',    value: user.followers_count },
-            { label: 'Abonnements', value: user.following_count },
-          ].map(({ label, value }) => (
-            <View key={label} style={styles.stat}>
+            { label: 'Posts',        value: user.posts_count,     action: null },
+            { label: 'Abonnés',      value: user.followers_count, action: () => router.push(`/followers/${user.id}?type=followers` as any) },
+            { label: 'Abonnements',  value: user.following_count, action: () => router.push(`/followers/${user.id}?type=following` as any) },
+          ].map(({ label, value, action }) => (
+            <TouchableOpacity key={label} style={styles.stat} onPress={action ?? undefined}>
               <Text style={styles.statValue}>{value}</Text>
               <Text style={styles.statLabel}>{label}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
       </View>
@@ -161,13 +162,27 @@ export default function ProfileTab() {
     <View style={styles.container}>
       <FlatList
         data={posts}
-        keyExtractor={item => item.id}
+        keyExtractor={item => item.id || item._id}
         numColumns={3}
         ListHeaderComponent={Header}
         renderItem={({ item }) => (
-          <View style={styles.gridItem}>
+          <TouchableOpacity
+            style={styles.gridItem}
+            onPress={() => router.push(`/post/${item.id || item._id}` as any)}
+            activeOpacity={0.8}
+          >
             <Image source={{ uri: item.media_url }} style={styles.gridImage} />
-          </View>
+            {item.media_type === 'video' && (
+              <View style={styles.videoIcon}>
+                <Ionicons name="play" size={12} color="#FFF" />
+              </View>
+            )}
+            {/* Likes count */}
+            <View style={styles.gridOverlay}>
+              <Ionicons name="heart" size={11} color="#FFF" />
+              <Text style={styles.gridLikes}>{item.likes_count}</Text>
+            </View>
+          </TouchableOpacity>
         )}
         refreshControl={
           <RefreshControl
@@ -213,4 +228,7 @@ const styles = StyleSheet.create({
   emptyText:     { color: '#555', fontSize: 14 },
   avatarContainer: { position: 'relative' },
   cameraIcon:      { position: 'absolute', bottom: 0, right: 0, backgroundColor: '#6C63FF', borderRadius: 12, padding: 4, borderWidth: 2, borderColor: '#0A0A0F' },
+  videoIcon:   { position: 'absolute', top: 6, right: 6 },
+  gridOverlay: { position: 'absolute', bottom: 4, left: 4, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  gridLikes:   { color: '#FFF', fontSize: 11, fontWeight: '600' },
 });

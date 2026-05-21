@@ -124,7 +124,33 @@ async def search_users(
 
     return results
 
+@router.get("/{user_id}/posts")
+async def get_user_posts(
+    user_id:      str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Retourne tous les posts d'un utilisateur spécifique."""
+    posts = []
+    async for post in db.posts.find(
+        {"author_id": user_id}
+    ).sort("created_at", -1):
 
+        author = await db.users.find_one({"_id": post["author_id"]})
+        if author:
+            author["id"] = str(author["_id"])
+
+        liked = await db.likes.find_one({
+            "post_id": str(post["_id"]),
+            "user_id": current_user["id"]
+        })
+
+        post["id"]       = str(post["_id"])
+        post["author"]   = author
+        post["is_liked"] = bool(liked)
+        posts.append(post)
+
+    return posts
 # ════════════════════════════════════════════════════════════
 # PROFIL PUBLIC
 # ════════════════════════════════════════════════════════════
@@ -266,7 +292,6 @@ async def get_followers(
         if user:
             followers.append(serialize_user(user))
     return followers
-
 
 @router.get("/{user_id}/following", response_model=List[UserPublic])
 async def get_following(

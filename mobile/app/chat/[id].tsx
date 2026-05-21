@@ -39,6 +39,12 @@ export default function ChatScreen() {
   const flatListRef = useRef<FlatList>(null);
   const recordingRef = useRef<Audio.Recording | null>(null);
 
+  const [recordingUri,      setRecordingUri]      = useState<string | null>(null);
+  const [recordingDuration, setRecordingDuration] = useState(0);
+  const [isPlayingPreview,  setIsPlayingPreview]  = useState(false);
+  const previewSound = useRef<Audio.Sound | null>(null);
+  const recordingTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
   useEffect(() => {
     loadData();
 
@@ -161,16 +167,36 @@ export default function ChatScreen() {
   };
 
   // ── Enregistrement vocal ──────────────────────────────────
+  // const startRecording = async () => {
+  //   try {
+  //     const perm = await Audio.requestPermissionsAsync();
+  //     if (!perm.granted) {
+  //       Alert.alert('Permission refusée', 'Active le micro dans les paramètres.');
+  //       return;
+  //     }
+
+  //     await Audio.setAudioModeAsync({
+  //       allowsRecordingIOS:  true,
+  //       playsInSilentModeIOS: true,
+  //     });
+
+  //     const { recording } = await Audio.Recording.createAsync(
+  //       Audio.RecordingOptionsPresets.HIGH_QUALITY
+  //     );
+  //     recordingRef.current = recording;
+  //     setIsRecording(true);
+  //   } catch {
+  //     Alert.alert('Erreur', 'Impossible de démarrer l\'enregistrement.');
+  //   }
+  // };
+
   const startRecording = async () => {
     try {
       const perm = await Audio.requestPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('Permission refusée', 'Active le micro dans les paramètres.');
-        return;
-      }
+      if (!perm.granted) { Alert.alert('Permission refusée'); return; }
 
       await Audio.setAudioModeAsync({
-        allowsRecordingIOS:  true,
+        allowsRecordingIOS:   true,
         playsInSilentModeIOS: true,
       });
 
@@ -179,12 +205,20 @@ export default function ChatScreen() {
       );
       recordingRef.current = recording;
       setIsRecording(true);
+      setRecordingDuration(0);
+      setRecordingUri(null);
+
+      recordingTimer.current = setInterval(() => {
+        setRecordingDuration(d => d + 1);
+      }, 1000);
     } catch {
       Alert.alert('Erreur', 'Impossible de démarrer l\'enregistrement.');
-    }
-  };
+    }  
+};
 
-  const stopRecording = async () => {
+  // Arrêter (sans envoyer) → garde l'URI pour écouter
+  const stopRecordingPreview = async () => {
+    if (recordingTimer.current) clearInterval(recordingTimer.current);
     if (!recordingRef.current) return;
     setIsRecording(false);
 
@@ -192,40 +226,93 @@ export default function ChatScreen() {
       await recordingRef.current.stopAndUnloadAsync();
       const uri = recordingRef.current.getURI();
       recordingRef.current = null;
-
-      if (!uri) return;
-
-      setIsSending(true);
-      const token    = await SecureStore.getItemAsync(KEYS.ACCESS_TOKEN);
-      const filename = `voice_${Date.now()}.m4a`;
-
-      const formData = new FormData();
-      formData.append('file',       { uri, name: filename, type: 'audio/m4a' } as any);
-      formData.append('media_type', 'audio');
-
-      const { data: uploadData } = await axios.post(
-        `${API_URL}/api/messages/upload-media`,
-        formData,
-        {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-            Authorization:  `Bearer ${token}`,
-          },
-        }
-      );
-
-      const { data } = await api.post(
-        `/messages/conversations/${conversationId}/messages`,
-        { msg_type: 'audio', media_url: uploadData.media_url }
-      );
-      setMessages(prev => [...prev, { ...data, sender: user }]);
-      setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
-    } catch {
-      Alert.alert('Erreur', 'Impossible d\'envoyer le message vocal.');
-    } finally {
-      setIsSending(false);
-    }
+      if (uri) setRecordingUri(uri);
+    } catch {}
   };
+
+// Écouter le preview
+const playPreview = async () => {
+  if (!recordingUri) return;
+
+  if (isPlayingPreview) {
+    await previewSound.current?.stopAsync();
+    setIsPlayingPreview(false);
+    return;
+  }
+
+  try {
+    await Audio.setAudioModeAsync({ allowsRecordingIOS: false });
+    const { sound } = await Audio.Sound.createAsync(
+      { uri: recordingUri },
+      { shouldPlay: true }
+    );
+    previewSound.current = sound;
+    setIsPlayingPreview(true);
+
+    sound.setOnPlaybackStatusUpdate((status) => {
+      if (status.isLoaded && status.didJustFinish) {
+        setIsPlayingPreview(false);
+      }
+    });
+  } catch {
+    Alert.alert('Erreur', 'Impossible de lire l\'audio.');
+  }
+};
+
+// Annuler
+const cancelRecording = async () => {
+  if (recordingTimer.current) clearInterval(recordingTimer.current);
+  if (recordingRef.current) {
+    try { await recordingRef.current.stopAndUnloadAsync(); } catch {}
+    recordingRef.current = null;
+  }
+  await previewSound.current?.stopAsync();
+  previewSound.current = null;
+  setIsRecording(false);
+  setRecordingUri(null);
+  setRecordingDuration(0);
+  setIsPlayingPreview(false);
+};
+
+// Envoyer l'audio
+const sendAudio = async () => {
+  if (!recordingUri) return;
+  setIsSending(true);
+
+  try {
+    const token    = await SecureStore.getItemAsync(KEYS.ACCESS_TOKEN);
+    const filename = `voice_${Date.now()}.m4a`;
+
+    const formData = new FormData();
+    formData.append('file',       { uri: recordingUri, name: filename, type: 'audio/m4a' } as any);
+    formData.append('media_type', 'audio');
+
+    const { data: uploadData } = await axios.post(
+      `${API_URL}/api/messages/upload-media`, formData,
+      { headers: { 'Content-Type': 'multipart/form-data', Authorization: `Bearer ${token}` } }
+    );
+
+    const { data } = await api.post(
+      `/messages/conversations/${conversationId}/messages`,
+      { msg_type: 'audio', media_url: uploadData.media_url }
+    );
+
+    setMessages(prev => [...prev, { ...data, sender: user }]);
+    setTimeout(() => flatListRef.current?.scrollToEnd({ animated: true }), 100);
+    setRecordingUri(null);
+    setRecordingDuration(0);
+  } catch {
+    Alert.alert('Erreur', 'Impossible d\'envoyer le message vocal.');
+  } finally {
+    setIsSending(false);
+  }
+};
+
+  
+ 
+  // Formater durée
+  const formatRecDuration = (s: number) =>
+    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   // ── Lecture audio ─────────────────────────────────────────
   const playAudio = async (msgId: string, url: string) => {
@@ -428,12 +515,12 @@ export default function ChatScreen() {
       <View style={[styles.inputArea, { paddingBottom: insets.bottom + 8 }]}>
 
         {/* Bouton image */}
-        <TouchableOpacity style={styles.attachBtn} onPress={handleSendImage}>
+        {/* <TouchableOpacity style={styles.attachBtn} onPress={handleSendImage}>
           <Ionicons name="image-outline" size={24} color="#555" />
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         {/* Champ texte */}
-        <TextInput
+        {/* <TextInput
           style={styles.input}
           placeholder={isRecording ? '🔴 Enregistrement...' : 'Message...'}
           placeholderTextColor={isRecording ? '#FF4444' : '#555'}
@@ -442,10 +529,10 @@ export default function ChatScreen() {
           multiline
           maxLength={1000}
           editable={!isRecording}
-        />
+        /> */}
 
         {/* Bouton envoyer ou micro */}
-        {text.trim() ? (
+        {/* {text.trim() ? (
           <TouchableOpacity
             style={[styles.sendBtn, isSending && styles.sendBtnDisabled]}
             onPress={handleSendText}
@@ -468,8 +555,93 @@ export default function ChatScreen() {
               color="#FFF"
             />
           </TouchableOpacity>
-        )}
+        )} */}
+
+  {isRecording ? (
+    // ── En cours d'enregistrement ──────────────────────
+    <View style={styles.recordingRow}>
+      <TouchableOpacity onPress={cancelRecording}>
+        <Ionicons name="trash-outline" size={22} color="#FF4444" />
+      </TouchableOpacity>
+      <View style={styles.recordingInfo}>
+        <View style={styles.recDot} />
+        <Text style={styles.recText}>{formatRecDuration(recordingDuration)}</Text>
       </View>
+      <TouchableOpacity style={styles.sendBtn} onPress={stopRecordingPreview}>
+        <Ionicons name="stop" size={20} color="#FFF" />
+      </TouchableOpacity>
+    </View>
+
+  ) : recordingUri ? (
+    // ── Preview avant envoi ────────────────────────────
+    <View style={styles.recordingRow}>
+      <TouchableOpacity onPress={cancelRecording}>
+        <Ionicons name="trash-outline" size={22} color="#FF4444" />
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.previewPlayBtn} onPress={playPreview}>
+        <Ionicons
+          name={isPlayingPreview ? 'pause-circle' : 'play-circle'}
+          size={32}
+          color="#6C63FF"
+        />
+        <Text style={styles.previewDuration}>
+          {formatRecDuration(recordingDuration)}
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={styles.sendBtn}
+        onPress={sendAudio}
+        disabled={isSending}
+      >
+        {isSending
+          ? <ActivityIndicator size="small" color="#FFF" />
+          : <Ionicons name="send" size={20} color="#FFF" />
+        }
+      </TouchableOpacity>
+    </View>
+
+  ) : (
+    // ── Mode normal ────────────────────────────────────
+    <>
+      <TouchableOpacity style={styles.attachBtn} onPress={handleSendImage}>
+        <Ionicons name="image-outline" size={24} color="#555" />
+      </TouchableOpacity>
+
+      <TextInput
+        style={styles.input}
+        placeholder="Message..."
+        placeholderTextColor="#555"
+        value={text}
+        onChangeText={setText}
+        multiline
+        maxLength={1000}
+      />
+
+      {text.trim() ? (
+        <TouchableOpacity
+          style={[styles.sendBtn, isSending && styles.sendBtnDisabled]}
+          onPress={handleSendText}
+          disabled={isSending}
+        >
+          {isSending
+            ? <ActivityIndicator size="small" color="#FFF" />
+            : <Ionicons name="send" size={20} color="#FFF" />
+          }
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity
+          style={styles.sendBtn}
+          onPressIn={startRecording}
+        >
+          <Ionicons name="mic" size={20} color="#FFF" />
+        </TouchableOpacity>
+      )}
+    </>
+  )}
+</View>
+
     </KeyboardAvoidingView>
   );
 }
@@ -512,4 +684,17 @@ const styles = StyleSheet.create({
   sendBtn:           { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
   sendBtnDisabled:   { opacity: 0.5 },
   sendBtnRecording:  { backgroundColor: '#FF4444' },
+  recordingArea:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cancelRecBtn:       { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  recordingIndicator: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0A0A', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  recordingDot:       { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF4444' },
+  recordingText:      { color: '#FF4444', fontWeight: '700', fontSize: 14 },
+  recordingHint:      { color: '#555', fontSize: 11 },
+  stopRecBtn:         { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
+  recordingRow:     { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recordingInfo:    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0808', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+  recDot:           { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF4444' },
+  recText:          { color: '#FF4444', fontWeight: '700', fontSize: 14 },
+  previewPlayBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0D0D1A', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: '#2A2A3A' },
+  previewDuration:  { color: '#6C63FF', fontSize: 13, fontWeight: '600' },
 });

@@ -1,159 +1,238 @@
-/**
- * app/tabs/explore.tsx
- * Recherche d'utilisateurs
- */
-import { useState, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  View, Text, TextInput, FlatList,
-  TouchableOpacity, StyleSheet, Image, ActivityIndicator,
+  View, Text, TextInput, FlatList, TouchableOpacity,
+  StyleSheet, Image, ActivityIndicator, Dimensions,
+  RefreshControl,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../../services/api';
 
-interface User {
-  id: string;
-  username: string;
-  display_name: string;
-  bio: string;
-  avatar_url: string;
-  followers_count: number;
-  is_private: boolean;
-}
+const { width: W } = Dimensions.get('window');
+const GRID_SIZE    = (W - 4) / 3;
 
 export default function ExploreScreen() {
-  const [query,     setQuery]     = useState('');
-  const [results,   setResults]   = useState<User[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const [searched,  setSearched]  = useState(false);
+  const [query,       setQuery]       = useState('');
+  const [users,       setUsers]       = useState<any[]>([]);
+  const [posts,       setPosts]       = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [isLoading,   setIsLoading]   = useState(true);
+  const [refreshing,  setRefreshing]  = useState(false);
+  const [page,        setPage]        = useState(1);
+  const [hasMore,     setHasMore]     = useState(true);
+  const [mode,        setMode]        = useState<'grid' | 'search'>('grid');
 
+  const isLoadingMore = useRef(false);
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
-  const handleSearch = useCallback(async (text: string) => {
-    setQuery(text);
+  useEffect(() => {
+    loadExplorePosts(1, true);
+  }, []);
 
-    if (text.trim().length < 1) {
-      setResults([]);
-      setSearched(false);
-      return;
-    }
+  const loadExplorePosts = async (pageNum = 1, reset = false) => {
+    if (isLoadingMore.current && !reset) return;
+    isLoadingMore.current = true;
 
-    setIsLoading(true);
-    setSearched(true);
+    if (reset) setIsLoading(true);
 
     try {
-      const { data } = await api.get(`/users/search?q=${encodeURIComponent(text.trim())}`);
-      setResults(data);
+      const { data } = await api.get(`/feed/global?page=${pageNum}&limit=21`);
+
+      if (reset) {
+        setPosts(data.posts);
+      } else {
+        setPosts(prev => [...prev, ...data.posts]);
+      }
+
+      setPage(pageNum + 1);
+      setHasMore(data.has_more);
     } catch {
-      setResults([]);
+      if (reset) setPosts([]);
     } finally {
       setIsLoading(false);
+      setRefreshing(false);
+      isLoadingMore.current = false;
+    }
+  };
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    setPage(1);
+    setHasMore(true);
+    loadExplorePosts(1, true);
+  };
+
+  const handleLoadMore = () => {
+    if (!hasMore || isLoadingMore.current) return;
+    loadExplorePosts(page);
+  };
+
+  const handleSearch = useCallback(async (text: string) => {
+    setQuery(text);
+    if (text.trim().length === 0) {
+      setMode('grid');
+      setUsers([]);
+      return;
+    }
+    setMode('search');
+    setIsSearching(true);
+    try {
+      const { data } = await api.get(
+        `/users/search?q=${encodeURIComponent(text.trim())}`
+      );
+      setUsers(data);
+    } catch {
+      setUsers([]);
+    } finally {
+      setIsSearching(false);
     }
   }, []);
 
-  const renderUser = ({ item }: { item: User }) => (
+  const renderGridPost = ({ item }: { item: any }) => (
+    <TouchableOpacity
+      style={styles.gridItem}
+      onPress={() => router.push(`/post/${item.id}` as any)}
+      activeOpacity={0.8}
+    >
+      <Image
+        source={{ uri: item.media_url }}
+        style={styles.gridImage}
+        resizeMode="cover"
+      />
+      {item.media_type === 'video' && (
+        <View style={styles.videoIcon}>
+          <Ionicons name="play" size={12} color="#FFF" />
+        </View>
+      )}
+      <View style={styles.gridOverlay}>
+        <Ionicons name="heart" size={11} color="#FFF" />
+        <Text style={styles.gridLikes}>{item.likes_count}</Text>
+      </View>
+    </TouchableOpacity>
+  );
+
+  const renderUser = ({ item }: { item: any }) => (
     <TouchableOpacity
       style={styles.userItem}
       onPress={() => router.push(`/profile/${item.id}` as any)}
-      activeOpacity={0.7}
     >
       {item.avatar_url ? (
-        <Image source={{ uri: item.avatar_url }} style={styles.avatar} />
+        <Image source={{ uri: item.avatar_url }} style={styles.userAvatar} />
       ) : (
-        <View style={[styles.avatar, styles.avatarFallback]}>
+        <View style={[styles.userAvatar, styles.avatarFallback]}>
           <Text style={styles.avatarLetter}>
             {item.display_name?.[0]?.toUpperCase() ?? '?'}
           </Text>
         </View>
       )}
-
       <View style={styles.userInfo}>
-        <View style={styles.nameRow}>
-          <Text style={styles.displayName}>{item.display_name}</Text>
-          {item.is_private && (
-            <Ionicons name="lock-closed" size={12} color="#555" style={{ marginLeft: 4 }} />
-          )}
-        </View>
+        <Text style={styles.displayName}>{item.display_name}</Text>
         <Text style={styles.username}>@{item.username}</Text>
         {item.bio ? <Text style={styles.bio} numberOfLines={1}>{item.bio}</Text> : null}
       </View>
-
-      <Text style={styles.followers}>{item.followers_count} abonnés</Text>
+      {item.is_private && <Ionicons name="lock-closed" size={14} color="#555" />}
     </TouchableOpacity>
   );
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
-
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Rechercher</Text>
-      </View>
-
       {/* Barre de recherche */}
       <View style={styles.searchBar}>
         <Ionicons name="search-outline" size={18} color="#555" />
         <TextInput
           style={styles.searchInput}
-          placeholder="Pseudonyme ou nom..."
+          placeholder="Rechercher des personnes..."
           placeholderTextColor="#555"
           value={query}
           onChangeText={handleSearch}
           autoCapitalize="none"
           autoCorrect={false}
         />
-        {isLoading && <ActivityIndicator size="small" color="#6C63FF" />}
-        {query.length > 0 && !isLoading && (
-          <TouchableOpacity onPress={() => { setQuery(''); setResults([]); setSearched(false); }}>
+        {isSearching && <ActivityIndicator size="small" color="#6C63FF" />}
+        {query.length > 0 && !isSearching && (
+          <TouchableOpacity onPress={() => handleSearch('')}>
             <Ionicons name="close-circle" size={18} color="#555" />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Résultats */}
-      <FlatList
-        data={results}
-        keyExtractor={item => item.id}
-        renderItem={renderUser}
-        keyboardShouldPersistTaps="handled"
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-        ListEmptyComponent={
-          searched && !isLoading ? (
-            <View style={styles.empty}>
-              <Ionicons name="person-outline" size={48} color="#2A2A3A" />
-              <Text style={styles.emptyText}>Aucun résultat pour "{query}"</Text>
-            </View>
-          ) : !searched ? (
-            <View style={styles.empty}>
-              <Ionicons name="search-outline" size={48} color="#2A2A3A" />
-              <Text style={styles.emptyText}>Recherche par pseudonyme ou nom</Text>
-            </View>
-          ) : null
-        }
-      />
+      {mode === 'search' ? (
+        <FlatList
+          data={users}
+          keyExtractor={item => item.id}
+          renderItem={renderUser}
+          keyboardShouldPersistTaps="handled"
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ListEmptyComponent={
+            !isSearching ? (
+              <View style={styles.empty}>
+                <Ionicons name="person-outline" size={48} color="#2A2A3A" />
+                <Text style={styles.emptyText}>Aucun résultat pour "{query}"</Text>
+              </View>
+            ) : null
+          }
+        />
+      ) : (
+        <>
+          <Text style={styles.sectionTitle}>Explorer</Text>
+          {isLoading ? (
+            <ActivityIndicator color="#6C63FF" style={{ marginTop: 40 }} />
+          ) : (
+            <FlatList
+              data={posts}
+              keyExtractor={item => item.id}
+              numColumns={3}
+              renderItem={renderGridPost}
+              showsVerticalScrollIndicator={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={handleRefresh}
+                  tintColor="#6C63FF"
+                />
+              }
+              onEndReached={handleLoadMore}
+              onEndReachedThreshold={0.3}
+              ListFooterComponent={
+                hasMore && !isLoading
+                  ? <ActivityIndicator color="#6C63FF" style={{ padding: 16 }} />
+                  : null
+              }
+              ListEmptyComponent={
+                <View style={styles.empty}>
+                  <Ionicons name="images-outline" size={48} color="#2A2A3A" />
+                  <Text style={styles.emptyText}>Aucun post public</Text>
+                </View>
+              }
+            />
+          )}
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container:    { flex: 1, backgroundColor: '#0A0A0F' },
-  header:       { paddingHorizontal: 16, paddingVertical: 12 },
-  title:        { fontSize: 24, fontWeight: '800', color: '#FFF' },
-  searchBar:    { flexDirection: 'row', alignItems: 'center', backgroundColor: '#16161E', borderRadius: 12, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 12, gap: 8, borderWidth: 1, borderColor: '#2A2A3A' },
-  searchInput:  { flex: 1, paddingVertical: 14, fontSize: 15, color: '#FFF' },
-  userItem:     { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
-  avatar:       { width: 46, height: 46, borderRadius: 23 },
-  avatarFallback: { backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
-  avatarLetter: { color: '#6C63FF', fontWeight: '700', fontSize: 18 },
-  userInfo:     { flex: 1 },
-  nameRow:      { flexDirection: 'row', alignItems: 'center' },
-  displayName:  { fontSize: 15, fontWeight: '600', color: '#FFF' },
-  username:     { fontSize: 13, color: '#555', marginTop: 2 },
-  bio:          { fontSize: 12, color: '#444', marginTop: 2 },
-  followers:    { fontSize: 12, color: '#555' },
-  separator:    { height: 1, backgroundColor: '#16161E' },
-  empty:        { alignItems: 'center', paddingTop: 60, gap: 12 },
-  emptyText:    { fontSize: 14, color: '#555', textAlign: 'center' },
+  container:     { flex: 1, backgroundColor: '#0A0A0F' },
+  searchBar:     { flexDirection: 'row', alignItems: 'center', backgroundColor: '#16161E', borderRadius: 12, marginHorizontal: 16, marginVertical: 10, paddingHorizontal: 12, gap: 8, borderWidth: 1, borderColor: '#2A2A3A' },
+  searchInput:   { flex: 1, paddingVertical: 13, fontSize: 15, color: '#FFF' },
+  sectionTitle:  { color: '#555', fontSize: 12, fontWeight: '600', paddingHorizontal: 16, paddingBottom: 6, textTransform: 'uppercase', letterSpacing: 1 },
+  gridItem:      { width: GRID_SIZE, height: GRID_SIZE, margin: 0.5, position: 'relative', backgroundColor: '#16161E' },
+  gridImage:     { width: '100%', height: '100%' },
+  videoIcon:     { position: 'absolute', top: 6, right: 6 },
+  gridOverlay:   { position: 'absolute', bottom: 4, left: 4, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  gridLikes:     { color: '#FFF', fontSize: 11, fontWeight: '600' },
+  userItem:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+  userAvatar:    { width: 46, height: 46, borderRadius: 23 },
+  avatarFallback:{ backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:  { color: '#6C63FF', fontWeight: '700', fontSize: 18 },
+  userInfo:      { flex: 1 },
+  displayName:   { color: '#FFF', fontWeight: '600', fontSize: 15 },
+  username:      { color: '#555', fontSize: 13 },
+  bio:           { color: '#444', fontSize: 12, marginTop: 2 },
+  separator:     { height: 1, backgroundColor: '#16161E' },
+  empty:         { alignItems: 'center', paddingTop: 60, gap: 12 },
+  emptyText:     { color: '#555', fontSize: 14, textAlign: 'center' },
 });
