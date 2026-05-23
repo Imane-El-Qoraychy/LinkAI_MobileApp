@@ -2,11 +2,12 @@
  * app/chat/[id].tsx
  * Chat avec texte, images et messages vocaux
  */
+import { useChatStore } from '../../store/chatStore';
 import { useState, useEffect, useRef } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity,
   StyleSheet, Image, KeyboardAvoidingView, Platform,
-  ActivityIndicator, Alert,
+  ActivityIndicator, Alert,Modal,
 } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -24,6 +25,7 @@ const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:8000';
 export default function ChatScreen() {
   const { id: conversationId } = useLocalSearchParams<{ id: string }>();
   const { user }   = useAuthStore();
+  const { deleteMessage } = useChatStore();
   const router     = useRouter();
   const insets     = useSafeAreaInsets();
 
@@ -35,7 +37,8 @@ export default function ChatScreen() {
   const [isRecording, setIsRecording] = useState(false);
   const [sound,       setSound]       = useState<Audio.Sound | null>(null);
   const [playingId,   setPlayingId]   = useState<string | null>(null);
-
+  const [menuVisible,    setMenuVisible]    = useState(false);
+  const [selectedMessage, setSelectedMessage] = useState<any>(null);
   const flatListRef = useRef<FlatList>(null);
   const recordingRef = useRef<Audio.Recording | null>(null);
 
@@ -84,6 +87,30 @@ export default function ChatScreen() {
     }
   };
 
+  const handleLongPress = (item: any) => {
+    const isMine = item.sender_id === user?.id || item.sender?.id === user?.id;
+    if (!isMine) return;
+
+    Alert.alert(
+      'Supprimer le message',
+      'Ce message sera supprimé pour tout le monde.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text:    'Supprimer',
+          style:   'destructive',
+          onPress: async () => {
+            try {
+              await deleteMessage(conversationId, item.id);
+            } catch {
+              Alert.alert('Erreur', 'Impossible de supprimer ce message.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   // ── Envoyer un message texte ──────────────────────────────
   const handleSendText = async () => {
     if (!text.trim() || isSending) return;
@@ -120,6 +147,61 @@ export default function ChatScreen() {
       setIsSending(false);
     }
   };
+
+  const openMessageMenu = (item: any) => {
+  setSelectedMessage(item);
+  setMenuVisible(true);
+};
+
+const closeMenu = () => {
+  setMenuVisible(false);
+  setSelectedMessage(null);
+};
+
+const handleMenuAction = async (action: string) => {
+  if (!selectedMessage) return;
+  closeMenu();
+
+  switch (action) {
+    case 'delete':
+      Alert.alert(
+        'Supprimer le message',
+        'Ce message sera supprimé pour tout le monde.',
+        [
+          { text: 'Annuler', style: 'cancel' },
+          {
+            text:    'Supprimer',
+            style:   'destructive',
+            onPress: async () => {
+              try {
+                await deleteMessage(conversationId, selectedMessage.id);
+              } catch {
+                Alert.alert('Erreur', 'Impossible de supprimer ce message.');
+              }
+            },
+          },
+        ]
+      );
+      break;
+
+    case 'copy':
+      if (selectedMessage.content) {
+        // Copier dans le presse-papier
+        const { Clipboard } = require('@react-native-clipboard/clipboard');
+        Clipboard.setString(selectedMessage.content);
+      }
+      break;
+
+    case 'reply':
+      // TODO : implémenter les réponses
+      setText(`@${selectedMessage.sender?.display_name} `);
+      break;
+
+    case 'forward':
+      // TODO : transférer le message
+      break;
+  }
+};
 
   // ── Envoyer une image ──────────────────────────────────────
   const handleSendImage = async () => {
@@ -347,23 +429,178 @@ const sendAudio = async () => {
   };
 
   // ── Rendu d'un message ─────────────────────────────────────
-  const renderMessage = ({ item }: { item: any }) => {
-    const isMine = item.sender_id === user?.id || item.sender?.id === user?.id;
+  // const renderMessage = ({ item }: { item: any }) => {
+  //   const isMine = item.sender_id === user?.id || item.sender?.id === user?.id;
 
+  //   // ── Appel manqué ────────────────────────────────────────
+  // if (item.msg_type?.includes('missed') && item.msg_type?.includes('call')) {
+  //   const isVideo = item.msg_type.includes('video');
+  //   return (
+  //     <View style={styles.missedCallRow}>
+  //       <View style={styles.missedCallBox}>
+  //         <Ionicons
+  //           name={isVideo ? 'videocam-off' : 'call'}
+  //           size={18}
+  //           color="#FF4444"
+  //         />
+  //         <View>
+  //           <Text style={styles.missedCallText}>
+  //             {isVideo ? '📹 Appel vidéo manqué' : '📞 Appel manqué'}
+  //           </Text>
+  //           <Text style={styles.missedCallTime}>
+  //             {new Date(item.created_at).toLocaleTimeString('fr-FR', {
+  //               hour: '2-digit', minute: '2-digit'
+  //             })}
+  //           </Text>
+  //         </View>
+  //       </View>
+  //     </View>
+  //   );
+  // }
+
+
+  //   return (
+  //     <View style={[styles.msgRow, isMine && styles.msgRowMine]}>
+  //       {!isMine && (
+  //         otherUser?.avatar_url ? (
+  //           <Image source={{ uri: otherUser.avatar_url }} style={styles.msgAvatar} />
+  //         ) : (
+  //           <View style={[styles.msgAvatar, styles.avatarFallback]}>
+  //             <Text style={styles.avatarLetter}>
+  //               {otherUser?.display_name?.[0]?.toUpperCase() ?? '?'}
+  //             </Text>
+  //           </View>
+  //         )
+  //       )}
+  //   <TouchableOpacity
+  //     onLongPress={() => handleLongPress(item)}
+  //     delayLongPress={500}
+  //   >
+  //       <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleOther]}>
+
+  //         {/* Texte */}
+  //         {item.msg_type === 'text' && (
+  //           <Text style={[styles.bubbleText, isMine && styles.bubbleTextMine]}>
+  //             {item.content}
+  //           </Text>
+  //         )}
+
+  //         {/* Image */}
+  //         {item.msg_type === 'image' && item.media_url && (
+  //           <Image
+  //             source={{ uri: item.media_url }}
+  //             style={styles.msgImage}
+  //             resizeMode="cover"
+  //           />
+  //         )}
+
+  //         {/* Audio */}
+  //         {item.msg_type === 'audio' && item.media_url && (
+  //           <TouchableOpacity
+  //             style={styles.audioBtn}
+  //             onPress={() => playAudio(item.id, item.media_url)}
+  //           >
+  //             <Ionicons
+  //               name={playingId === item.id ? 'stop-circle' : 'play-circle'}
+  //               size={32}
+  //               color={isMine ? '#FFF' : '#6C63FF'}
+  //             />
+  //             <View style={styles.audioWave}>
+  //               {[...Array(8)].map((_, i) => (
+  //                 <View
+  //                   key={i}
+  //                   style={[
+  //                     styles.audioBar,
+  //                     { height: 8 + Math.random() * 16 },
+  //                     isMine && styles.audioBarMine,
+  //                   ]}
+  //                 />
+  //               ))}
+  //             </View>
+  //             <Text style={[styles.audioText, isMine && styles.audioTextMine]}>
+  //               {playingId === item.id ? 'Stop' : 'Écouter'}
+  //             </Text>
+  //           </TouchableOpacity>
+  //         )}
+
+  //         {/* Heure */}
+  //         <View style={styles.msgMeta}>
+  //           <Text style={styles.msgTime}>
+  //             {new Date(item.created_at).toLocaleTimeString('fr-FR', {
+  //               hour: '2-digit', minute: '2-digit'
+  //             })}
+  //           </Text>
+  //           {isMine && (
+  //             <Ionicons
+  //               name={item.status === 'read' ? 'checkmark-done' : 'checkmark'}
+  //               size={12}
+  //               color={item.status === 'read' ? '#A78BFA' : 'rgba(255,255,255,0.4)'}
+  //             />
+  //           )}
+  //         </View>
+  //       </View>
+  //   </TouchableOpacity>
+  //     </View>
+  //   );
+  // };
+
+  const renderMessage = ({ item }: { item: any }) => {
+  const isMine = item.sender_id === user?.id || item.sender?.id === user?.id;
+
+  // ── Appel manqué ────────────────────────────────────────
+  if (item.msg_type?.includes('missed') && item.msg_type?.includes('call')) {
+    const isVideo = item.msg_type.includes('video');
     return (
-      <View style={[styles.msgRow, isMine && styles.msgRowMine]}>
-        {!isMine && (
-          otherUser?.avatar_url ? (
-            <Image source={{ uri: otherUser.avatar_url }} style={styles.msgAvatar} />
-          ) : (
-            <View style={[styles.msgAvatar, styles.avatarFallback]}>
-              <Text style={styles.avatarLetter}>
-                {otherUser?.display_name?.[0]?.toUpperCase() ?? '?'}
-              </Text>
-            </View>
-          )
+      <View style={styles.missedCallRow}>
+        <View style={styles.missedCallBox}>
+          <Ionicons
+            name={isVideo ? 'videocam-off' : 'call'}
+            size={16}
+            color="#FF4444"
+          />
+          <Text style={styles.missedCallText}>
+            {isVideo ? '📹 Appel vidéo manqué' : '📞 Appel manqué'}
+          </Text>
+          <Text style={styles.missedCallTime}>
+            {new Date(item.created_at).toLocaleTimeString('fr-FR', {
+              hour: '2-digit', minute: '2-digit'
+            })}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // ── Message normal ───────────────────────────────────────
+  return (
+    <View style={[styles.msgRow, isMine && styles.msgRowMine]}>
+      {/* Avatar côté gauche */}
+      {!isMine && (
+        otherUser?.avatar_url ? (
+          <Image source={{ uri: otherUser.avatar_url }} style={styles.msgAvatar} />
+        ) : (
+          <View style={[styles.msgAvatar, styles.avatarFallback]}>
+            <Text style={styles.avatarLetter}>
+              {otherUser?.display_name?.[0]?.toUpperCase() ?? '?'}
+            </Text>
+          </View>
+        )
+      )}
+
+      {/* Bubble + bouton 3 points */}
+      <View style={[styles.bubbleWrapper, isMine && styles.bubbleWrapperMine]}>
+
+        {/* Bouton 3 points — côté gauche si moi, droite si autre */}
+        {isMine && (
+          <TouchableOpacity
+            style={styles.menuBtn}
+            onPress={() => openMessageMenu(item)}
+          >
+            <Ionicons name="ellipsis-vertical" size={16} color="#555" />
+          </TouchableOpacity>
         )}
 
+        {/* Bubble message */}
         <View style={[styles.bubble, isMine ? styles.bubbleMine : styles.bubbleOther]}>
 
           {/* Texte */}
@@ -394,12 +631,12 @@ const sendAudio = async () => {
                 color={isMine ? '#FFF' : '#6C63FF'}
               />
               <View style={styles.audioWave}>
-                {[...Array(8)].map((_, i) => (
+                {[4, 8, 12, 6, 10, 8, 14, 6].map((h, i) => (
                   <View
                     key={i}
                     style={[
                       styles.audioBar,
-                      { height: 8 + Math.random() * 16 },
+                      { height: h },
                       isMine && styles.audioBarMine,
                     ]}
                   />
@@ -411,7 +648,7 @@ const sendAudio = async () => {
             </TouchableOpacity>
           )}
 
-          {/* Heure */}
+          {/* Meta heure + statut */}
           <View style={styles.msgMeta}>
             <Text style={styles.msgTime}>
               {new Date(item.created_at).toLocaleTimeString('fr-FR', {
@@ -427,9 +664,20 @@ const sendAudio = async () => {
             )}
           </View>
         </View>
+
+        {/* 3 points côté droit pour les messages reçus */}
+        {!isMine && (
+          <TouchableOpacity
+            style={styles.menuBtn}
+            onPress={() => openMessageMenu(item)}
+          >
+            <Ionicons name="ellipsis-vertical" size={16} color="#555" />
+          </TouchableOpacity>
+        )}
       </View>
-    );
-  };
+    </View>
+  );
+};
 
   return (
     <KeyboardAvoidingView
@@ -641,6 +889,75 @@ const sendAudio = async () => {
     </>
   )}
 </View>
+{/* ── Menu 3 points style Instagram ── */}
+<Modal
+  visible={menuVisible}
+  transparent
+  animationType="fade"
+  onRequestClose={closeMenu}
+>
+  <TouchableOpacity
+    style={styles.modalOverlay}
+    activeOpacity={1}
+    onPress={closeMenu}
+  >
+    <View style={styles.menuContainer}>
+
+      {/* Aperçu du message */}
+      {selectedMessage?.content && (
+        <View style={styles.menuPreview}>
+          <Text style={styles.menuPreviewText} numberOfLines={2}>
+            {selectedMessage.content}
+          </Text>
+        </View>
+      )}
+
+      {/* Options */}
+      {selectedMessage?.msg_type === 'text' && (
+        <TouchableOpacity
+          style={styles.menuItem}
+          onPress={() => handleMenuAction('copy')}
+        >
+          <Ionicons name="copy-outline" size={20} color="#FFF" />
+          <Text style={styles.menuItemText}>Copier</Text>
+        </TouchableOpacity>
+      )}
+
+      <TouchableOpacity
+        style={styles.menuItem}
+        onPress={() => handleMenuAction('reply')}
+      >
+        <Ionicons name="arrow-undo-outline" size={20} color="#FFF" />
+        <Text style={styles.menuItemText}>Répondre</Text>
+      </TouchableOpacity>
+
+      {/* Supprimer — seulement si c'est mon message */}
+      {(selectedMessage?.sender_id === user?.id ||
+        selectedMessage?.sender?.id === user?.id) && (
+        <>
+          <View style={styles.menuDivider} />
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => handleMenuAction('delete')}
+          >
+            <Ionicons name="trash-outline" size={20} color="#FF4444" />
+            <Text style={[styles.menuItemText, styles.menuItemDanger]}>
+              Supprimer
+            </Text>
+          </TouchableOpacity>
+        </>
+      )}
+
+      {/* Annuler */}
+      <View style={styles.menuDivider} />
+      <TouchableOpacity style={styles.menuItem} onPress={closeMenu}>
+        <Ionicons name="close-outline" size={20} color="#888" />
+        <Text style={[styles.menuItemText, { color: '#888' }]}>Annuler</Text>
+      </TouchableOpacity>
+
+    </View>
+  </TouchableOpacity>
+</Modal>
 
     </KeyboardAvoidingView>
   );
@@ -662,7 +979,7 @@ const styles = StyleSheet.create({
   msgRow:            { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginVertical: 2 },
   msgRowMine:        { flexDirection: 'row-reverse' },
   msgAvatar:         { width: 28, height: 28, borderRadius: 14 },
-  bubble:            { maxWidth: '75%', borderRadius: 18, padding: 10, paddingHorizontal: 14 },
+  bubble:            { flex: 1, borderRadius: 18, padding: 10, paddingHorizontal: 14 },
   bubbleOther:       { backgroundColor: '#16161E', borderBottomLeftRadius: 4 },
   bubbleMine:        { backgroundColor: '#6C63FF', borderBottomRightRadius: 4 },
   bubbleText:        { fontSize: 15, color: '#CCC', lineHeight: 22 },
@@ -697,4 +1014,97 @@ const styles = StyleSheet.create({
   recText:          { color: '#FF4444', fontWeight: '700', fontSize: 14 },
   previewPlayBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0D0D1A', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: '#2A2A3A' },
   previewDuration:  { color: '#6C63FF', fontSize: 13, fontWeight: '600' },
+  // missedCallRow:  { alignItems: 'center', marginVertical: 8 },
+  // missedCallBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0A0A', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: '#3D1515' },
+  // missedCallText: { color: '#FF6B6B', fontSize: 14, fontWeight: '600' },
+  // missedCallTime: { color: '#555', fontSize: 11, marginTop: 2 },
+  // Wrapper bubble
+bubbleWrapper:      {
+  flexDirection: 'row',
+  alignItems:    'flex-end',
+  gap:           4,
+  maxWidth:      '71%',
+},
+bubbleWrapperMine:  {
+  flexDirection: 'row-reverse',
+},
+menuBtn:            {
+  padding:        4,
+  paddingBottom:  8,
+  alignSelf:      'flex-end',
+},
+
+// Appel manqué
+missedCallRow:      {
+  alignItems:   'center',
+  marginVertical: 8,
+},
+missedCallBox:      {
+  flexDirection: 'row',
+  alignItems:    'center',
+  gap:           6,
+  backgroundColor: '#1A0A0A',
+  borderRadius:  12,
+  paddingHorizontal: 14,
+  paddingVertical:   8,
+  borderWidth:   1,
+  borderColor:   '#3D1515',
+},
+missedCallText:     {
+  color:       '#FF6B6B',
+  fontSize:    13,
+  fontWeight:  '600',
+},
+missedCallTime:     {
+  color:    '#555',
+  fontSize: 11,
+},
+
+// Modal menu
+modalOverlay:       {
+  flex:            1,
+  backgroundColor: 'rgba(0,0,0,0.6)',
+  justifyContent:  'flex-end',
+},
+menuContainer:      {
+  backgroundColor: '#1A1A2E',
+  borderTopLeftRadius:  20,
+  borderTopRightRadius: 20,
+  paddingTop:      8,
+  paddingBottom:   32,
+  borderWidth:     1,
+  borderColor:     '#2A2A3A',
+},
+menuPreview:        {
+  paddingHorizontal: 20,
+  paddingVertical:   12,
+  marginBottom:      4,
+  borderBottomWidth: 1,
+  borderBottomColor: '#2A2A3A',
+},
+menuPreviewText:    {
+  color:    '#888',
+  fontSize: 13,
+  fontStyle: 'italic',
+},
+menuItem:           {
+  flexDirection:  'row',
+  alignItems:     'center',
+  gap:            14,
+  paddingHorizontal: 20,
+  paddingVertical:   16,
+},
+menuItemText:       {
+  fontSize:   16,
+  color:      '#FFF',
+  fontWeight: '500',
+},
+menuItemDanger:     {
+  color: '#FF4444',
+},
+menuDivider:        {
+  height:          1,
+  backgroundColor: '#2A2A3A',
+  marginVertical:  4,
+},
 });

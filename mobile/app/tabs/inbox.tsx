@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
+import { Alert } from 'react-native';
+import { useChatStore } from '../../store/chatStore';
 
 interface Conversation {
   id: string;
@@ -23,9 +25,10 @@ interface Conversation {
 }
 
 export default function InboxScreen() {
-  const [conversations, setConversations] = useState<Conversation[]>([]);
+  // const [conversations, setConversations] = useState<Conversation[]>([]);
   const [isLoading,     setIsLoading]     = useState(true);
   const [refreshing,    setRefreshing]    = useState(false);
+  const { conversations, fetchConversations, isLoadingConversations, deleteConversation } = useChatStore();
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -37,12 +40,20 @@ export default function InboxScreen() {
     }, [])
   );
 
+  // const loadConversations = async () => {
+  //   try {
+  //     const { data } = await api.get('/messages/conversations');
+  //     setConversations(data);
+  //   } catch {
+  //     setConversations([]);
+  //   } finally {
+  //     setIsLoading(false);
+  //     setRefreshing(false);
+  //   }
+  // };
   const loadConversations = async () => {
     try {
-      const { data } = await api.get('/messages/conversations');
-      setConversations(data);
-    } catch {
-      setConversations([]);
+      await fetchConversations();
     } finally {
       setIsLoading(false);
       setRefreshing(false);
@@ -67,14 +78,104 @@ export default function InboxScreen() {
     return `${Math.floor(hours / 24)}j`;
   };
 
+  const handleDeleteConversation = (convId: string, name: string) => {
+    Alert.alert(
+      'Supprimer la conversation',
+      `Supprimer la conversation avec ${name} ? Cette action est irréversible.`,
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text:    'Supprimer',
+          style:   'destructive',
+          onPress: async () => {
+            try {
+              await deleteConversation(convId);
+            } catch {
+              Alert.alert('Erreur', 'Impossible de supprimer la conversation.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
   const renderItem = ({ item }: { item: Conversation }) => {
+    // const getLastMsgText = (lastMsg: any) => {
+    //   if (!lastMsg) return 'Démarre la conversation';
+    //   const text = lastMsg.text ?? '';
+    //   if (text.includes('manqué')) return text;  // déjà formaté
+    //   return text || 'Media';
+    // };
+  const getLastMsgText = (lastMsg: any) => {
+    if (!lastMsg) return 'Démarre la conversation';
+    const text = lastMsg.text ?? '';
+    if (text.includes('manqué')) return text;  // déjà formaté
+    return text || 'Media';
+  };
     const other     = item.other_user;
     const hasUnread = item.unread_count > 0;
     const lastMsg   = item.last_message;
 
-    return (
+  //   return (
+  //     <TouchableOpacity
+  //       style={styles.convItem}
+  //       onPress={() => router.push(`/chat/${item.id}` as any)}
+  //       // activeOpacity={0.7}
+  //       activeOpacity={0.7}
+  //       // onLongPress={() => handleDeleteConversation(item.id, item.other_user?.display_name ?? '?')}
+        
+  //       delayLongPress={600}
+
+  //     >
+  //       {/* Avatar */}
+  //       <View style={styles.avatarWrapper}>
+  //         {other?.avatar_url ? (
+  //           <Image source={{ uri: other.avatar_url }} style={styles.avatar} />
+  //         ) : (
+  //           <View style={[styles.avatar, styles.avatarFallback]}>
+  //             <Text style={styles.avatarLetter}>
+  //               {other?.display_name?.[0]?.toUpperCase() ?? '?'}
+  //             </Text>
+  //           </View>
+  //         )}
+  //         {other?.is_online && <View style={styles.onlineDot} />}
+  //       </View>
+
+  //       {/* Infos */}
+  //       <View style={styles.convInfo}>
+  //         <View style={styles.convHeader}>
+  //           <Text style={[styles.convName, hasUnread && styles.convNameBold]}>
+  //             {other?.display_name ?? other?.username ?? '?'}
+  //           </Text>
+  //           <Text style={styles.convTime}>
+  //             {formatTime(item.updated_at)}
+  //           </Text>
+  //         </View>
+  //         <View style={styles.convLastMsg}>
+  //           <Text
+  //             style={[styles.lastMsg, hasUnread && styles.lastMsgBold]}
+  //             numberOfLines={1}
+  //           >
+  //             {/* {lastMsg?.text ?? 'Démarre la conversation'} */}
+  //             {getLastMsgText(item.last_message)}
+  //           </Text>
+            
+  //           {hasUnread && (
+  //             <View style={styles.badge}>
+  //               <Text style={styles.badgeText}>{item.unread_count}</Text>
+  //             </View>
+  //           )}
+  //         </View>
+  //       </View>
+  //     </TouchableOpacity>
+  //   );
+  // };
+
+  return (
+    <View style={styles.convRow}>
+
       <TouchableOpacity
-        style={styles.convItem}
+        style={[styles.convItem, { flex: 1 }]}
         onPress={() => router.push(`/chat/${item.id}` as any)}
         activeOpacity={0.7}
       >
@@ -89,6 +190,7 @@ export default function InboxScreen() {
               </Text>
             </View>
           )}
+
           {other?.is_online && <View style={styles.onlineDot} />}
         </View>
 
@@ -98,17 +200,20 @@ export default function InboxScreen() {
             <Text style={[styles.convName, hasUnread && styles.convNameBold]}>
               {other?.display_name ?? other?.username ?? '?'}
             </Text>
+
             <Text style={styles.convTime}>
               {formatTime(item.updated_at)}
             </Text>
           </View>
+
           <View style={styles.convLastMsg}>
             <Text
               style={[styles.lastMsg, hasUnread && styles.lastMsgBold]}
               numberOfLines={1}
             >
-              {lastMsg?.text ?? 'Démarre la conversation'}
+              {getLastMsgText(item.last_message)}
             </Text>
+
             {hasUnread && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{item.unread_count}</Text>
@@ -117,9 +222,35 @@ export default function InboxScreen() {
           </View>
         </View>
       </TouchableOpacity>
-    );
-  };
 
+      {/* Bouton menu */}
+      <TouchableOpacity
+        style={styles.convMenuBtn}
+        onPress={() => {
+          Alert.alert(
+            item.other_user?.display_name ?? 'Conversation',
+            'Que voulez-vous faire ?',
+            [
+              {
+                text: '🗑️ Supprimer la conversation',
+                style: 'destructive',
+                onPress: () =>
+                  handleDeleteConversation(
+                    item.id,
+                    item.other_user?.display_name ?? '?'
+                  ),
+              },
+              { text: 'Annuler', style: 'cancel' },
+            ]
+          );
+        }}
+      >
+        <Ionicons name="ellipsis-vertical" size={18} color="#555" />
+      </TouchableOpacity>
+
+    </View>
+  );
+};
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
@@ -186,4 +317,6 @@ const styles = StyleSheet.create({
   empty:         { alignItems: 'center', paddingTop: 80, gap: 12 },
   emptyTitle:    { fontSize: 20, fontWeight: '700', color: '#FFF' },
   emptyText:     { fontSize: 14, color: '#555', textAlign: 'center' },
+  convRow:     { flexDirection: 'row', alignItems: 'center' },
+  convMenuBtn: { padding: 12, paddingLeft: 4 },
 });

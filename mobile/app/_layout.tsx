@@ -8,6 +8,7 @@ import { useAuthStore } from '../store/authStore';
 import { wsService } from '../services/websocket';
 import { useNotificationStore } from '../store/notificationStore';
 import InAppNotificationBanner from '../components/ui/InAppNotification';
+import { useChatStore } from '../store/chatStore';
 
 export default function RootLayout() {
   const { isAuthenticated, isLoading, loadUser } = useAuthStore();
@@ -127,11 +128,23 @@ export default function RootLayout() {
       hideBanner();
     });
 
+    const { handleMessageDeleted, handleConvDeleted } = useChatStore.getState();
+
+    const unsubMsgDeleted = wsService.on('message_deleted', (data: any) => {
+      handleMessageDeleted(data);
+    });
+
+    const unsubConvDeleted = wsService.on('conversation_deleted', (data: any) => {
+      handleConvDeleted(data);
+    });
+
     return () => {
       unsubMsg();
       unsubNotif();
       unsubCall();
       unsubCallEnd();
+      unsubMsgDeleted();
+      unsubConvDeleted();
     };
   };
 

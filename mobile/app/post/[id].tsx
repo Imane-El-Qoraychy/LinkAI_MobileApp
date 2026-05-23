@@ -77,6 +77,30 @@ export default function PostDetailScreen() {
     }
   };
 
+  const handleDeleteComment = (commentId: string) => {
+  Alert.alert(
+    'Supprimer le commentaire',
+    'Ce commentaire sera définitivement supprimé.',
+    [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text:    'Supprimer',
+        style:   'destructive',
+        onPress: async () => {
+          try {
+            await api.delete(`/posts/${postId}/comments/${commentId}`);
+            setComments(prev => prev.filter(c => c.id !== commentId));
+            setPost((p: any) => p ? { ...p, comments_count: p.comments_count - 1 } : p);
+          } catch {
+            Alert.alert('Erreur', 'Impossible de supprimer ce commentaire.');
+          }
+        },
+      },
+    ]
+  );
+};
+
+
   if (isLoading) {
     return (
       <View style={styles.loader}>
@@ -185,25 +209,54 @@ export default function PostDetailScreen() {
         data={comments}
         keyExtractor={item => item.id}
         ListHeaderComponent={PostHeader}
-        renderItem={({ item }) => (
-          <View style={styles.commentItem}>
-            {item.author?.avatar_url ? (
-              <Image source={{ uri: item.author.avatar_url }} style={styles.commentAvatar} />
-            ) : (
-              <View style={[styles.commentAvatar, styles.avatarFallback]}>
-                <Text style={styles.avatarLetterSm}>
-                  {item.author?.display_name?.[0]?.toUpperCase() ?? '?'}
-                </Text>
+        // renderItem={({ item }) => (
+        //   <View style={styles.commentItem}>
+        //     {item.author?.avatar_url ? (
+        //       <Image source={{ uri: item.author.avatar_url }} style={styles.commentAvatar} />
+        //     ) : (
+        //       <View style={[styles.commentAvatar, styles.avatarFallback]}>
+        //         <Text style={styles.avatarLetterSm}>
+        //           {item.author?.display_name?.[0]?.toUpperCase() ?? '?'}
+        //         </Text>
+        //       </View>
+        //     )}
+        //     <View style={styles.commentBubble}>
+        //       <Text style={styles.commentAuthor}>
+        //         {item.author?.display_name ?? item.author?.username}
+        //       </Text>
+        //       <Text style={styles.commentText}>{item.content}</Text>
+        //     </View>
+        //   </View>
+        // )}
+        renderItem={({ item }) => {
+          const isMyComment = item.author?.id === user?.id;
+
+          return (
+            <TouchableOpacity
+              onLongPress={() => isMyComment && handleDeleteComment(item.id)}
+              delayLongPress={500}
+              activeOpacity={1}
+            >
+              <View style={styles.commentItem}>
+                {/* ... avatar ... */}
+                <View style={styles.commentBubble}>
+                  <Text style={styles.commentAuthor}>
+                    {item.author?.display_name ?? item.author?.username}
+                  </Text>
+                  <Text style={styles.commentText}>{item.content}</Text>
+                </View>
+                {isMyComment && (
+                  <TouchableOpacity
+                    onPress={() => handleDeleteComment(item.id)}
+                    style={{ padding: 4 }}
+                  >
+                    <Ionicons name="trash-outline" size={16} color="#555" />
+                  </TouchableOpacity>
+                )}
               </View>
-            )}
-            <View style={styles.commentBubble}>
-              <Text style={styles.commentAuthor}>
-                {item.author?.display_name ?? item.author?.username}
-              </Text>
-              <Text style={styles.commentText}>{item.content}</Text>
-            </View>
-          </View>
-        )}
+            </TouchableOpacity>
+          );
+        }}
         ListEmptyComponent={
           <View style={styles.emptyComments}>
             <Text style={styles.emptyText}>Aucun commentaire — sois le premier !</Text>

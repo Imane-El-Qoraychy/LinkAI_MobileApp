@@ -83,6 +83,51 @@ export default function ProfileTab() {
     setRefreshing(false);
   };
 
+  const handleDeletePost = (postId: string) => {
+    Alert.alert(
+      'Supprimer la publication',
+      'Cette publication sera définitivement supprimée.',
+      [
+        { text: 'Annuler', style: 'cancel' },
+        {
+          text:    'Supprimer',
+          style:   'destructive',
+          onPress: async () => {
+            try {
+              await api.delete(`/posts/${postId}`);
+              setPosts(prev => prev.filter(p => p.id !== postId));
+              updateUser({ posts_count: (user?.posts_count ?? 1) - 1 });
+            } catch {
+              Alert.alert('Erreur', 'Impossible de supprimer ce post.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+const handleDeleteAccount = () => {
+  Alert.alert(
+    '⚠️ Supprimer le compte',
+    'Cette action est IRRÉVERSIBLE. Votre compte, vos posts, vos messages et toutes vos données seront définitivement supprimés.',
+    [
+      { text: 'Annuler', style: 'cancel' },
+      {
+        text:    'Supprimer définitivement',
+        style:   'destructive',
+        onPress: async () => {
+          try {
+            await api.delete('/users/me');
+            await logout();
+          } catch {
+            Alert.alert('Erreur', 'Impossible de supprimer le compte.');
+          }
+        },
+      },
+    ]
+  );
+};
+
   const handleLogout = () => {
     Alert.alert(
       'Déconnexion',
@@ -148,6 +193,13 @@ export default function ProfileTab() {
         style={styles.editBtn}
         onPress={() => router.push('/profile/edit' as any)}
       >
+      <TouchableOpacity
+        onPress={handleDeleteAccount}
+        style={styles.deleteAccountBtn}
+      >
+        <Ionicons name="trash-outline" size={16} color="#FF4444" />
+        <Text style={styles.deleteAccountText}>Supprimer le compte</Text>
+      </TouchableOpacity> 
         <Text style={styles.editBtnText}>Modifier le profil</Text>
       </TouchableOpacity>
 
@@ -169,6 +221,8 @@ export default function ProfileTab() {
           <TouchableOpacity
             style={styles.gridItem}
             onPress={() => router.push(`/post/${item.id || item._id}` as any)}
+            onLongPress={() => handleDeletePost(item.id)}
+            delayLongPress={600}
             activeOpacity={0.8}
           >
             <Image source={{ uri: item.media_url }} style={styles.gridImage} />
@@ -231,4 +285,6 @@ const styles = StyleSheet.create({
   videoIcon:   { position: 'absolute', top: 6, right: 6 },
   gridOverlay: { position: 'absolute', bottom: 4, left: 4, flexDirection: 'row', alignItems: 'center', gap: 3 },
   gridLikes:   { color: '#FFF', fontSize: 11, fontWeight: '600' },
+  deleteAccountBtn:  { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginHorizontal: 16, marginBottom: 8, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#3D1515', backgroundColor: '#1A0808' },
+  deleteAccountText: { color: '#FF4444', fontSize: 13, fontWeight: '600' },
 });

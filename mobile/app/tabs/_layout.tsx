@@ -1,19 +1,25 @@
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
-import { useNotificationStore } from '../../store/notificationStore';
+import { View, Text, StyleSheet } from 'react-native';
+import { useChatStore } from '../../store/chatStore';
+import { useEffect } from 'react';
 
 function Badge({ count }: { count: number }) {
   if (count === 0) return null;
   return (
     <View style={styles.badge}>
-      <Text style={styles.badgeText}>{count > 9 ? '9+' : count}</Text>
+      <Text style={styles.badgeText}>{count > 99 ? '99+' : count}</Text>
     </View>
   );
 }
 
 export default function TabsLayout() {
-  const { unreadMessages } = useNotificationStore();
+  const { totalUnread, fetchConversations } = useChatStore();
+
+  // Charger les conversations pour avoir le bon badge dès le démarrage
+  useEffect(() => {
+    fetchConversations();
+  }, []);
 
   return (
     <Tabs screenOptions={{
@@ -23,7 +29,6 @@ export default function TabsLayout() {
       tabBarActiveTintColor:   '#6C63FF',
       tabBarInactiveTintColor: '#555',
     }}>
-
       <Tabs.Screen
         name="feed"
         options={{
@@ -32,7 +37,6 @@ export default function TabsLayout() {
           ),
         }}
       />
-
       <Tabs.Screen
         name="explore"
         options={{
@@ -41,7 +45,6 @@ export default function TabsLayout() {
           ),
         }}
       />
-
       <Tabs.Screen
         name="create"
         options={{
@@ -50,19 +53,17 @@ export default function TabsLayout() {
           ),
         }}
       />
-
       <Tabs.Screen
         name="inbox"
         options={{
           tabBarIcon: ({ color, size }) => (
             <View>
               <Ionicons name="chatbubbles-outline" size={size} color={color} />
-              <Badge count={unreadMessages} />
+              <Badge count={totalUnread} />
             </View>
           ),
         }}
       />
-
       <Tabs.Screen
         name="profile"
         options={{
@@ -78,8 +79,8 @@ export default function TabsLayout() {
 const styles = StyleSheet.create({
   badge: {
     position:          'absolute',
-    top:               -4,
-    right:             -8,
+    top:               -5,
+    right:             -10,
     backgroundColor:   '#FF4444',
     borderRadius:      10,
     minWidth:          18,
@@ -87,6 +88,8 @@ const styles = StyleSheet.create({
     justifyContent:    'center',
     alignItems:        'center',
     paddingHorizontal: 4,
+    borderWidth:       2,
+    borderColor:       '#0E0E16',
   },
   badgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
 });

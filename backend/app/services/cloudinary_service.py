@@ -71,3 +71,11 @@ async def upload_audio(
         resource_type = "video",  # Cloudinary traite l'audio comme vidéo
     )
     return result["secure_url"]
+
+async def delete_media(public_id: str, resource_type: str = "image"):
+    """Supprime un média de Cloudinary."""
+    try:
+        cloudinary.uploader.destroy(public_id, resource_type=resource_type)
+        print(f"✅ Cloudinary supprimé : {public_id}")
+    except Exception as e:
+        print(f"⚠️  Cloudinary delete error : {e}")

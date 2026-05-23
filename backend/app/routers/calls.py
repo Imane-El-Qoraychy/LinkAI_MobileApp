@@ -155,6 +155,57 @@ async def initiate_call(
 }
 
 
+# @router.post("/{call_id}/end", response_model=MessageOK)
+# async def end_call(
+#     call_id:      str,
+#     data:         dict,
+#     current_user       = Depends(get_current_user),
+#     db                 = Depends(get_db),
+# ):
+#     """
+#     Termine un appel.
+#     Met à jour le statut et la durée en base.
+#     Notifie l'autre participant.
+#     """
+#     call = await db.calls.find_one({"_id": call_id})
+#     if not call:
+#         raise HTTPException(
+#             status_code=404,
+#             detail="Appel introuvable."
+#         )
+
+#     # Vérifier que l'utilisateur fait partie de l'appel
+#     if current_user["id"] not in [call["initiator_id"], call["recipient_id"]]:
+#         raise HTTPException(
+#             status_code=403,
+#             detail="Accès refusé."
+#         )
+
+#     duration = data.get("duration_seconds", 0)
+
+#     # Mettre à jour l'appel
+#     await db.calls.update_one(
+#         {"_id": call_id},
+#         {"$set": {
+#             "status":           "ended",
+#             "duration_seconds": duration,
+#             "ended_at":         datetime.utcnow(),
+#         }}
+#     )
+
+#     # Notifier l'autre participant
+#     other_id = (
+#         call["recipient_id"]
+#         if current_user["id"] == call["initiator_id"]
+#         else call["initiator_id"]
+#     )
+#     await ws_manager.send_to_user(other_id, {
+#         "type":    "call_ended",
+#         "call_id": call_id,
+#     })
+
+#     return MessageOK(message="Appel terminé.")
+
 @router.post("/{call_id}/end", response_model=MessageOK)
 async def end_call(
     call_id:      str,
@@ -162,50 +213,98 @@ async def end_call(
     current_user       = Depends(get_current_user),
     db                 = Depends(get_db),
 ):
-    """
-    Termine un appel.
-    Met à jour le statut et la durée en base.
-    Notifie l'autre participant.
-    """
     call = await db.calls.find_one({"_id": call_id})
     if not call:
-        raise HTTPException(
-            status_code=404,
-            detail="Appel introuvable."
-        )
+        raise HTTPException(status_code=404, detail="Appel introuvable.")
 
-    # Vérifier que l'utilisateur fait partie de l'appel
     if current_user["id"] not in [call["initiator_id"], call["recipient_id"]]:
-        raise HTTPException(
-            status_code=403,
-            detail="Accès refusé."
-        )
+        raise HTTPException(status_code=403, detail="Accès refusé.")
 
     duration = data.get("duration_seconds", 0)
+    status   = "ended" if duration > 0 else "missed"
 
-    # Mettre à jour l'appel
     await db.calls.update_one(
         {"_id": call_id},
         {"$set": {
-            "status":           "ended",
+            "status":           status,
             "duration_seconds": duration,
             "ended_at":         datetime.utcnow(),
         }}
     )
 
-    # Notifier l'autre participant
     other_id = (
         call["recipient_id"]
         if current_user["id"] == call["initiator_id"]
         else call["initiator_id"]
     )
+
+    from app.websocket.manager import ws_manager
+
+    # Notifier fin d'appel
     await ws_manager.send_to_user(other_id, {
         "type":    "call_ended",
         "call_id": call_id,
+        "status":  status,
     })
 
-    return MessageOK(message="Appel terminé.")
+    # Si appel manqué → ajouter dans la conversation
+    if status == "missed":
+        # Trouver ou créer une conversation
+        conv = await db.conversations.find_one({
+            "participants": {"$all": [call["initiator_id"], call["recipient_id"]]}
+        })
+        if not conv:
+            from bson import ObjectId
+            conv_doc = {
+                "_id":           str(ObjectId()),
+                "participants":  [call["initiator_id"], call["recipient_id"]],
+                "last_message":  None,
+                "unread_counts": {
+                    call["initiator_id"]: 0,
+                    call["recipient_id"]: 0,
+                },
+                "updated_at":    datetime.utcnow(),
+                "created_at":    datetime.utcnow(),
+            }
+            await db.conversations.insert_one(conv_doc)
+            conv = conv_doc
 
+        # Ajouter un message spécial "appel manqué"
+        from bson import ObjectId as ObjId
+        call_msg = {
+            "_id":             str(ObjId()),
+            "conversation_id": str(conv["_id"]),
+            "sender_id":       call["initiator_id"],
+            "msg_type":        f"missed_{call['call_type']}_call",
+            "content":         f"Appel {call['call_type']} manqué",
+            "media_url":       None,
+            "status":          "sent",
+            "created_at":      datetime.utcnow(),
+        }
+        await db.messages.insert_one(call_msg)
+
+        # Mettre à jour last_message + unread
+        await db.conversations.update_one(
+            {"_id": str(conv["_id"])},
+            {
+                "$set": {
+                    "last_message": {
+                        "text":      f"📞 Appel {call['call_type']} manqué",
+                        "sender_id": call["initiator_id"],
+                    },
+                    "updated_at": datetime.utcnow(),
+                },
+                "$inc": {f"unread_counts.{other_id}": 1}
+            }
+        )
+
+        # Notifier via WS
+        await ws_manager.send_to_user(other_id, {
+            "type":    "new_message",
+            "message": {**call_msg, "id": call_msg["_id"]},
+        })
+
+    return MessageOK(message="Appel terminé.")
 
 @router.get("/history")
 async def call_history(

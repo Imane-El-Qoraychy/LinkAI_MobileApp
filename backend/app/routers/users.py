@@ -360,3 +360,69 @@ async def update_fcm_token(
         {"$set": {"fcm_token": data.fcm_token}}
     )
     return MessageOK(message="Token FCM mis à jour.")
+
+@router.delete("/me", response_model=MessageOK)
+async def delete_account(
+    current_user = Depends(get_current_user),
+    db           = Depends(get_db),
+):
+    """
+    Supprime complètement le compte utilisateur.
+    Supprime : profil, posts, commentaires, likes, follows,
+               conversations, messages, notifications, tokens.
+    """
+    user_id = current_user["id"]
+
+    # 1. Supprimer avatar Cloudinary
+    if current_user.get("avatar_url"):
+        try:
+            from app.services.cloudinary_service import delete_media
+            public_id = current_user["avatar_url"].split("/")[-1].split(".")[0]
+            await delete_media(f"linkai/avatars/{public_id}")
+        except Exception:
+            pass
+
+    # 2. Supprimer médias des posts
+    async for post in db.posts.find({"author_id": user_id}):
+        if post.get("media_url"):
+            try:
+                from app.services.cloudinary_service import delete_media
+                public_id = post["media_url"].split("/")[-1].split(".")[0]
+                resource_type = "video" if post.get("media_type") == "video" else "image"
+                await delete_media(f"linkai/posts/{public_id}", resource_type)
+            except Exception:
+                pass
+
+    # 3. Collections à nettoyer
+    await db.posts.delete_many({"author_id": user_id})
+    await db.comments.delete_many({"author_id": user_id})
+    await db.likes.delete_many({"user_id": user_id})
+    await db.follows.delete_many({
+        "$or": [{"follower_id": user_id}, {"following_id": user_id}]
+    })
+    await db.notifications.delete_many({
+        "$or": [{"recipient_id": user_id}, {"sender_id": user_id}]
+    })
+    await db.tokens.delete_many({"user_id": user_id})
+
+    # 4. Conversations + messages
+    async for conv in db.conversations.find({"participants": user_id}):
+        await db.messages.delete_many({"conversation_id": str(conv["_id"])})
+    await db.conversations.delete_many({"participants": user_id})
+
+    # 5. Mettre à jour les compteurs des autres utilisateurs
+    async for follow in db.follows.find({"following_id": user_id, "status": "accepted"}):
+        await db.users.update_one(
+            {"_id": follow["follower_id"]},
+            {"$inc": {"following_count": -1}}
+        )
+    async for follow in db.follows.find({"follower_id": user_id, "status": "accepted"}):
+        await db.users.update_one(
+            {"_id": follow["following_id"]},
+            {"$inc": {"followers_count": -1}}
+        )
+
+    # 6. Supprimer l'utilisateur
+    await db.users.delete_one({"_id": user_id})
+
+    return MessageOK(message="Compte supprimé définitivement.")

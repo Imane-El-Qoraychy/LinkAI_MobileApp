@@ -392,3 +392,31 @@ async def add_comment(
     comment_doc["id"]     = comment_doc["_id"]
     comment_doc["author"] = {**current_user}
     return comment_doc
+
+@router.delete("/{post_id}/comments/{comment_id}", response_model=MessageOK)
+async def delete_comment(
+    post_id:      str,
+    comment_id:   str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Supprime un commentaire (auteur du commentaire ou auteur du post)."""
+    comment = await db.comments.find_one({"_id": comment_id})
+    if not comment:
+        raise HTTPException(status_code=404, detail="Commentaire introuvable.")
+
+    post = await db.posts.find_one({"_id": post_id})
+
+    # Autorisation : auteur du commentaire OU auteur du post
+    is_comment_author = comment["author_id"] == current_user["id"]
+    is_post_author    = post and post["author_id"] == current_user["id"]
+
+    if not is_comment_author and not is_post_author:
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+
+    await db.comments.delete_one({"_id": comment_id})
+    await db.posts.update_one(
+        {"_id": post_id},
+        {"$inc": {"comments_count": -1}}
+    )
+    return MessageOK(message="Commentaire supprimé.")

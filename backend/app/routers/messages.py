@@ -326,3 +326,112 @@ async def send_message(
     
     return msg_doc
 
+@router.delete("/messages/{message_id}", response_model=MessageOK)
+async def delete_message(
+    message_id:   str,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """
+    Supprime un message.
+    - Seul l'expéditeur peut supprimer son message
+    - Si le message a un média → suppression Cloudinary
+    - Met à jour last_message de la conversation
+    - Notifie l'autre participant via WebSocket
+    """
+    msg = await db.messages.find_one({"_id": message_id})
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message introuvable.")
+    if msg["sender_id"] != current_user["id"]:
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+
+    # Supprimer le média Cloudinary si existant
+    if msg.get("media_url"):
+        try:
+            from app.services.cloudinary_service import delete_media
+            public_id = msg["media_url"].split("/")[-1].split(".")[0]
+            folder    = "linkai/chat_media"
+            await delete_media(f"{folder}/{public_id}")
+        except Exception:
+            pass
+
+    await db.messages.delete_one({"_id": message_id})
+
+    # Mettre à jour last_message de la conversation
+    conv = await db.conversations.find_one({"_id": msg["conversation_id"]})
+    if conv:
+        # Chercher le nouveau dernier message
+        last = None
+        async for m in db.messages.find(
+            {"conversation_id": msg["conversation_id"]}
+        ).sort("created_at", -1).limit(1):
+            last = m
+
+        await db.conversations.update_one(
+            {"_id": msg["conversation_id"]},
+            {"$set": {
+                "last_message": {
+                    "text":      last["content"] if last else "",
+                    "sender_id": last["sender_id"] if last else "",
+                } if last else None
+            }}
+        )
+
+        # Notifier l'autre participant
+        from app.websocket.manager import ws_manager
+        other_id = next(
+            p for p in conv["participants"]
+            if p != current_user["id"]
+        )
+        await ws_manager.send_to_user(other_id, {
+            "type":            "message_deleted",
+            "message_id":      message_id,
+            "conversation_id": msg["conversation_id"],
+        })
+
+    return MessageOK(message="Message supprimé.")
+
+
+@router.delete("/conversations/{conversation_id}", response_model=MessageOK)
+async def delete_conversation(
+    conversation_id: str,
+    current_user     = Depends(get_current_user),
+    db               = Depends(get_db),
+):
+    """
+    Supprime une conversation + tous ses messages + médias associés.
+    """
+    conv = await db.conversations.find_one({"_id": conversation_id})
+    if not conv or current_user["id"] not in conv["participants"]:
+        raise HTTPException(status_code=403, detail="Accès refusé.")
+
+    # Supprimer les médias des messages
+    async for msg in db.messages.find({
+        "conversation_id": conversation_id,
+        "media_url":       {"$ne": None},
+    }):
+        try:
+            from app.services.cloudinary_service import delete_media
+            public_id = msg["media_url"].split("/")[-1].split(".")[0]
+            await delete_media(f"linkai/chat_media/{public_id}")
+        except Exception:
+            pass
+
+    # Supprimer tous les messages
+    await db.messages.delete_many({"conversation_id": conversation_id})
+
+    # Supprimer la conversation
+    await db.conversations.delete_one({"_id": conversation_id})
+
+    # Notifier l'autre participant
+    from app.websocket.manager import ws_manager
+    other_id = next(
+        p for p in conv["participants"]
+        if p != current_user["id"]
+    )
+    await ws_manager.send_to_user(other_id, {
+        "type":            "conversation_deleted",
+        "conversation_id": conversation_id,
+    })
+
+    return MessageOK(message="Conversation supprimée.")
