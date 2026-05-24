@@ -2,6 +2,7 @@
  * components/ui/InAppNotification.tsx
  * Banner de notification in-app
  */
+import { useThemeStore } from '../../store/themeStore';
 import { useEffect, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
@@ -32,6 +33,36 @@ export default function InAppNotificationBanner({ onPress }: Props) {
     bannerIcon, bannerNav, bannerDuration,
     hideBanner,
   } = useNotificationStore();
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container: {
+    position:      'absolute',
+    top:           50,
+    left:          16,
+    right:         16,
+    zIndex:        9999,
+    shadowColor:   '#000',
+    shadowOffset:  { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius:  8,
+    elevation:     10,
+  },
+  content: {
+    flexDirection:   'row',
+    alignItems:      'center',
+    backgroundColor: colors.surface2,
+    borderRadius:    16,
+    padding:         14,
+    gap:             12,
+    borderWidth:     1,
+    borderColor:     colors.border,
+  },
+  iconBox:  { width: 42, height: 42, borderRadius: 21, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: colors.border },
+  textBox:  { flex: 1 },
+  title:    { color: colors.text, fontWeight: '700', fontSize: 14, marginBottom: 2 },
+  body:     { color: colors.textSecondary, fontSize: 13, lineHeight: 18 },
+  closeBtn: { padding: 4 },
+});
 
   const translateY = useRef(new Animated.Value(-120)).current;
   const opacity    = useRef(new Animated.Value(0)).current;
@@ -87,46 +118,17 @@ export default function InAppNotificationBanner({ onPress }: Props) {
         activeOpacity={0.9}
       >
         <View style={styles.iconBox}>
-          <Ionicons name={iconName} size={22} color="#6C63FF" />
+          <Ionicons name={iconName} size={22} color={colors.primary} />
         </View>
         <View style={styles.textBox}>
           <Text style={styles.title} numberOfLines={1}>{bannerTitle}</Text>
           <Text style={styles.body}  numberOfLines={2}>{bannerBody}</Text>
         </View>
         <TouchableOpacity onPress={hide} style={styles.closeBtn} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-          <Ionicons name="close" size={16} color="#555" />
+          <Ionicons name="close" size={16} color={colors.textMuted} />
         </TouchableOpacity>
       </TouchableOpacity>
     </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    position:      'absolute',
-    top:           50,
-    left:          16,
-    right:         16,
-    zIndex:        9999,
-    shadowColor:   '#000',
-    shadowOffset:  { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius:  8,
-    elevation:     10,
-  },
-  content: {
-    flexDirection:   'row',
-    alignItems:      'center',
-    backgroundColor: '#1A1A2E',
-    borderRadius:    16,
-    padding:         14,
-    gap:             12,
-    borderWidth:     1,
-    borderColor:     '#2A2A3A',
-  },
-  iconBox:  { width: 42, height: 42, borderRadius: 21, backgroundColor: '#0D0D1A', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: '#2A2A3A' },
-  textBox:  { flex: 1 },
-  title:    { color: '#FFF', fontWeight: '700', fontSize: 14, marginBottom: 2 },
-  body:     { color: '#888', fontSize: 13, lineHeight: 18 },
-  closeBtn: { padding: 4 },
-});

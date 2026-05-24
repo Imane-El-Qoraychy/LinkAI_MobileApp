@@ -2,6 +2,7 @@
  * components/feed/PostCard.tsx
  * Carte d'un post dans le feed
  */
+import { useThemeStore } from '../../store/themeStore';
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, Dimensions,
@@ -31,7 +32,25 @@ interface Props {
 export default function PostCard({ post }: Props) {
   const { toggleLike } = useFeedStore();
   const router = useRouter();
-
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  card:           { backgroundColor: colors.background, marginBottom: 12 },
+  header:         { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+  avatar:         { width: 38, height: 38, borderRadius: 19 },
+  avatarFallback: { backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:   { color: colors.primary, fontWeight: '700', fontSize: 16 },
+  authorName:     { color: colors.text, fontWeight: '700', fontSize: 14 },
+  username:       { color: colors.textMuted, fontSize: 12 },
+  media:          { width: SCREEN_W, height: SCREEN_W, backgroundColor: colors.surface },
+  actions:        { flexDirection: 'row', padding: 8, gap: 4 },
+  actionBtn:      { flexDirection: 'row', alignItems: 'center', padding: 6, gap: 4 },
+  count:          { color: colors.text, fontSize: 13 },
+  captionBox:     { paddingHorizontal: 12, paddingBottom: 8 },
+  caption:        { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  captionAuthor:  { fontWeight: '700', color: colors.text },
+  hashtags:       { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingBottom: 12, gap: 6 },
+  hashtag:        { color: colors.primary, fontSize: 13 },
+});
   // Remplace le bouton share
   const handleShare = async () => {
     try {
@@ -90,7 +109,7 @@ export default function PostCard({ post }: Props) {
           <Ionicons
             name={post.is_liked ? 'heart' : 'heart-outline'}
             size={26}
-            color={post.is_liked ? '#FF4D6D' : '#FFF'}
+            color={post.is_liked ? '#FF4D6D' : '{colors.text}'}
           />
           <Text style={styles.count}>{post.likes_count}</Text>
         </TouchableOpacity>
@@ -98,13 +117,13 @@ export default function PostCard({ post }: Props) {
         <TouchableOpacity style={styles.actionBtn}
             onPress={() => router.push(`/post/${post.id}` as any)}
          >
-            <Ionicons name="chatbubble-outline" size={24} color="#FFF" />
+            <Ionicons name="chatbubble-outline" size={24} color={colors.text} />
             <Text style={styles.count}>{post.comments_count}</Text>
         </TouchableOpacity>
 
         {/* // Bouton share */}
         <TouchableOpacity style={styles.actionBtn} onPress={handleShare}>
-          <Ionicons name="paper-plane-outline" size={24} color="#FFF" />
+          <Ionicons name="paper-plane-outline" size={24} color={colors.text} />
         </TouchableOpacity>
       </View>
 

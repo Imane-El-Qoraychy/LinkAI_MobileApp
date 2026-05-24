@@ -2,6 +2,7 @@
  * app/tabs/feed.tsx
  * Écran principal — fil d'actualité
  */
+import { useThemeStore } from '../../store/themeStore';
 import { useEffect, useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
@@ -27,6 +28,24 @@ export default function FeedScreen() {
   const { unreadCount } = useNotificationStore();
   const router = useRouter();
 
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:      { flex: 1, backgroundColor: colors.background },
+  header:         { paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  logo:           { fontSize: 28, fontWeight: '900', color: colors.primary, marginBottom: 10 },
+  tabs:           { flexDirection: 'row', gap: 8 },
+  tab:            { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surface },
+  tabActive:      { backgroundColor: colors.primary },
+  tabText:        { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+  tabTextActive:  { color: '#FFF' },
+  empty:          { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40, marginTop: 80 },
+  emptyText:      { color: colors.textMuted, textAlign: 'center', fontSize: 15 },
+  separator:      { height: 1, backgroundColor: colors.surface },
+  notifBtn:       { position: 'absolute', right: 16, top: 10 },
+  notifBadge:     { position: 'absolute', top: -4, right: -6, backgroundColor: colors.danger, borderRadius: 10, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+  notifBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
+});
+
   // Charger le feed au premier affichage
   useFocusEffect(
     useCallback(() => {
@@ -47,7 +66,7 @@ export default function FeedScreen() {
     style={styles.notifBtn}
     onPress={() => router.push('/notifications' as any)}
   >
-    <Ionicons name="notifications-outline" size={26} color="#FFF" />
+    <Ionicons name="notifications-outline" size={26} color={colors.text} />
     {unreadCount > 0 && (
       <View style={styles.notifBadge}>
         <Text style={styles.notifBadgeText}>
@@ -85,7 +104,7 @@ export default function FeedScreen() {
           <RefreshControl
             refreshing={isRefreshing}
             onRefresh={() => fetchFeed(true)}
-            tintColor="#6C63FF"
+            tintColor={colors.primary}
           />
         }
 
@@ -96,7 +115,7 @@ export default function FeedScreen() {
         // Loader en bas de liste
         ListFooterComponent={
           isLoading && !isRefreshing
-            ? <ActivityIndicator color="#6C63FF" style={{ padding: 20 }} />
+            ? <ActivityIndicator color={colors.primary} style={{ padding: 20 }} />
             : null
         }
 
@@ -120,19 +139,3 @@ export default function FeedScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:       { flex: 1, backgroundColor: '#0A0A0F' },
-  header:          { paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#16161E' },
-  logo:            { fontSize: 28, fontWeight: '900', color: '#6C63FF', marginBottom: 10 },
-  tabs:            { flexDirection: 'row', gap: 8 },
-  tab:             { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: '#16161E' },
-  tabActive:       { backgroundColor: '#6C63FF' },
-  tabText:         { color: '#888', fontSize: 13, fontWeight: '600' },
-  tabTextActive:   { color: '#FFF' },
-  empty:           { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40, marginTop: 80 },
-  emptyText:       { color: '#555', textAlign: 'center', fontSize: 15 },
-  separator:       { height: 1, backgroundColor: '#16161E' },
-  notifBtn:       { position: 'absolute', right: 16, top: 10 },
-  notifBadge:     { position: 'absolute', top: -4, right: -6, backgroundColor: '#FF4444', borderRadius: 10, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
-  notifBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
-});

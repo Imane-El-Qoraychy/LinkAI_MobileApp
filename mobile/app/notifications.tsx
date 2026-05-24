@@ -2,6 +2,7 @@
  * app/notifications.tsx
  * Écran liste des notifications — style Instagram
  */
+import { useThemeStore } from '../store/themeStore';
 import { useEffect, useCallback } from 'react';
 import {
   View, Text, FlatList, TouchableOpacity,
@@ -38,7 +39,32 @@ export default function NotificationsScreen() {
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:     { flex: 1, backgroundColor: colors.background },
+  header:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
+  backBtn:       { padding: 8 },
+  title:         { flex: 1, fontSize: 18, fontWeight: '800', color: colors.text, marginLeft: 4 },
+  markAllBtn:    { paddingHorizontal: 12, paddingVertical: 6 },
+  markAllText:   { color: colors.primary, fontSize: 14, fontWeight: '600' },
+  item:          { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+  itemUnread:    { backgroundColor: 'rgba(108,99,255,0.05)' },
+  avatarWrapper: { position: 'relative' },
+  avatar:        { width: 50, height: 50, borderRadius: 25 },
+  avatarFallback:{ backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:  { color: colors.primary, fontWeight: '700', fontSize: 20 },
+  typeBadge:     { position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: colors.background },
+  textArea:      { flex: 1 },
+  notifText:     { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  senderName:    { color: colors.text, fontWeight: '700' },
+  time:          { color: colors.textMuted, fontSize: 12, marginTop: 3 },
+  postThumb:     { width: 48, height: 48, borderRadius: 8, backgroundColor: colors.surface },
+  unreadDot:     { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary },
+  separator:     { height: 1, backgroundColor: colors.surface },
+  empty:         { alignItems: 'center', paddingTop: 80, gap: 12 },
+  emptyTitle:    { fontSize: 20, fontWeight: '700', color: colors.text },
+  emptyText:     { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+});
   useEffect(() => {
     fetchNotifications(true);
     fetchUnreadCount();
@@ -104,7 +130,7 @@ export default function NotificationsScreen() {
         {!item.is_read && <View style={styles.unreadDot} />}
       </TouchableOpacity>
     );
-  }, []);
+  }, [styles, colors]);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -112,7 +138,7 @@ export default function NotificationsScreen() {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={26} color="#FFF" />
+          <Ionicons name="chevron-back" size={26} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.title}>Notifications</Text>
         {unreadCount > 0 && (
@@ -130,26 +156,26 @@ export default function NotificationsScreen() {
           <RefreshControl
             refreshing={isLoading && notifications.length === 0}
             onRefresh={() => fetchNotifications(true)}
-            tintColor="#6C63FF"
+            tintColor={colors.primary}
           />
         }
         onEndReached={() => hasMore && fetchNotifications()}
         onEndReachedThreshold={0.5}
         ListFooterComponent={
           isLoading && notifications.length > 0
-            ? <ActivityIndicator color="#6C63FF" style={{ padding: 16 }} />
+            ? <ActivityIndicator color={colors.primary} style={{ padding: 16 }} />
             : null
         }
         ListEmptyComponent={
           !isLoading ? (
             <View style={styles.empty}>
-              <Ionicons name="notifications-outline" size={64} color="#2A2A3A" />
+              <Ionicons name="notifications-outline" size={64} color={colors.border} />
               <Text style={styles.emptyTitle}>Aucune notification</Text>
               <Text style={styles.emptyText}>
                 Vos notifications apparaîtront ici
               </Text>
             </View>
-          ) : <ActivityIndicator color="#6C63FF" style={{ marginTop: 40 }} />
+          ) : <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
         }
         ItemSeparatorComponent={() => <View style={styles.separator} />}
         showsVerticalScrollIndicator={false}
@@ -158,28 +184,3 @@ export default function NotificationsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:     { flex: 1, backgroundColor: '#0A0A0F' },
-  header:        { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#16161E' },
-  backBtn:       { padding: 8 },
-  title:         { flex: 1, fontSize: 18, fontWeight: '800', color: '#FFF', marginLeft: 4 },
-  markAllBtn:    { paddingHorizontal: 12, paddingVertical: 6 },
-  markAllText:   { color: '#6C63FF', fontSize: 14, fontWeight: '600' },
-  item:          { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
-  itemUnread:    { backgroundColor: 'rgba(108,99,255,0.05)' },
-  avatarWrapper: { position: 'relative' },
-  avatar:        { width: 50, height: 50, borderRadius: 25 },
-  avatarFallback:{ backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
-  avatarLetter:  { color: '#6C63FF', fontWeight: '700', fontSize: 20 },
-  typeBadge:     { position: 'absolute', bottom: -2, right: -2, width: 20, height: 20, borderRadius: 10, justifyContent: 'center', alignItems: 'center', borderWidth: 2, borderColor: '#0A0A0F' },
-  textArea:      { flex: 1 },
-  notifText:     { color: '#CCC', fontSize: 14, lineHeight: 20 },
-  senderName:    { color: '#FFF', fontWeight: '700' },
-  time:          { color: '#555', fontSize: 12, marginTop: 3 },
-  postThumb:     { width: 48, height: 48, borderRadius: 8, backgroundColor: '#16161E' },
-  unreadDot:     { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6C63FF' },
-  separator:     { height: 1, backgroundColor: '#16161E' },
-  empty:         { alignItems: 'center', paddingTop: 80, gap: 12 },
-  emptyTitle:    { fontSize: 20, fontWeight: '700', color: '#FFF' },
-  emptyText:     { fontSize: 14, color: '#555', textAlign: 'center' },
-});

@@ -2,6 +2,7 @@
  * app/_layout.tsx
  * Layout racine — Auth guard + WebSocket + Notifications
  */
+import { useThemeStore } from '../store/themeStore';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { useAuthStore } from '../store/authStore';
@@ -19,7 +20,12 @@ export default function RootLayout() {
 
   const router         = useRouter();
   const prevAuthRef    = useRef<boolean | null>(null);
+  const { loadTheme } = useThemeStore();
 
+  useEffect(() => {
+    loadTheme();
+    loadUser();
+  }, []);
   // Chargement initial
   useEffect(() => {
     loadUser();

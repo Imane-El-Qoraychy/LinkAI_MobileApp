@@ -2,6 +2,7 @@
  * app/tabs/inbox.tsx
  * Liste des conversations
  */
+import { useThemeStore } from '../../store/themeStore';
 import { useState, useEffect, useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
@@ -33,6 +34,36 @@ export default function InboxScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuthStore();
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:     { flex: 1, backgroundColor: colors.background },
+  header:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
+  title:         { fontSize: 24, fontWeight: '800', color: colors.text },
+  convItem:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
+  avatarWrapper: { position: 'relative' },
+  avatar:        { width: 52, height: 52, borderRadius: 26 },
+  avatarFallback:{ backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:  { color: colors.primary, fontSize: 20, fontWeight: '700' },
+  onlineDot:     { position: 'absolute', bottom: 2, right: 2, width: 12, height: 12, borderRadius: 6, backgroundColor: colors.success, borderWidth: 2, borderColor: colors.background },
+  convInfo:      { flex: 1 },
+  convHeader:    { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
+  convName:      { fontSize: 15, color: colors.textSecondary, fontWeight: '500' },
+  convNameBold:  { color: colors.text, fontWeight: '700' },
+  convTime:      { fontSize: 12, color: colors.textMuted },
+  convLastMsg:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  lastMsg:       { flex: 1, fontSize: 13, color: colors.textMuted },
+  lastMsgBold:   { color: colors.textSecondary, fontWeight: '600' },
+  badge:         { backgroundColor: colors.primary, borderRadius: 10, minWidth: 20, height: 20, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
+  badgeText:     { color: '#FFF', fontSize: 11, fontWeight: '700' },
+  separator:     { height: 1, backgroundColor: colors.surface, marginLeft: 80 },
+  empty:         { alignItems: 'center', paddingTop: 80, gap: 12 },
+  emptyTitle:    { fontSize: 20, fontWeight: '700', color: colors.text },
+  emptyText:     { fontSize: 14, color: colors.textMuted, textAlign: 'center' },
+  convRow:       { flexDirection: 'row', alignItems: 'center' },
+  convMenuBtn:   { padding: 12, paddingLeft: 4 },
+  headerBtns:    { flexDirection: 'row', gap: 4 },
+  headerBtn:     { padding: 6 },
+});
 
   useFocusEffect(
     useCallback(() => {
@@ -245,7 +276,7 @@ export default function InboxScreen() {
           );
         }}
       >
-        <Ionicons name="ellipsis-vertical" size={18} color="#555" />
+        <Ionicons name="ellipsis-vertical" size={18} color={colors.textMuted} />
       </TouchableOpacity>
 
     </View>
@@ -254,16 +285,30 @@ export default function InboxScreen() {
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
       {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Messages</Text>
-        <TouchableOpacity onPress={() => router.push('/tabs/explore' as any)}>
-          <Ionicons name="create-outline" size={24} color="#6C63FF" />
+      {/* Dans le header de inbox.tsx */}
+    <View style={styles.header}>
+      <Text style={styles.title}>Messages</Text>
+      <View style={styles.headerBtns}>
+        {/* Bouton IA */}
+        <TouchableOpacity
+          style={styles.headerBtn}
+          onPress={() => router.push('/chat/ai' as any)}
+        >
+          <Ionicons name="sparkles-outline" size={24} color={colors.primary} />
+        </TouchableOpacity>
+        {/* Bouton nouveau message existant */}
+        <TouchableOpacity
+          style={styles.headerBtn}
+          onPress={() => router.push('/tabs/explore' as any)}
+        >
+          <Ionicons name="create-outline" size={24} color={colors.primary} />
         </TouchableOpacity>
       </View>
+    </View>
 
       {/* Liste */}
       {isLoading ? (
-        <ActivityIndicator color="#6C63FF" style={{ marginTop: 40 }} />
+        <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
       ) : (
         <FlatList
           data={conversations}
@@ -273,13 +318,13 @@ export default function InboxScreen() {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#6C63FF"
+              tintColor={colors.primary}
             />
           }
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <Ionicons name="chatbubbles-outline" size={64} color="#2A2A3A" />
+              <Ionicons name="chatbubbles-outline" size={64} color={colors.border} />
               <Text style={styles.emptyTitle}>Aucun message</Text>
               <Text style={styles.emptyText}>
                 Va dans Explore pour trouver des personnes
@@ -293,30 +338,3 @@ export default function InboxScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:     { flex: 1, backgroundColor: '#0A0A0F' },
-  header:        { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  title:         { fontSize: 24, fontWeight: '800', color: '#FFF' },
-  convItem:      { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14, gap: 12 },
-  avatarWrapper: { position: 'relative' },
-  avatar:        { width: 52, height: 52, borderRadius: 26 },
-  avatarFallback:{ backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
-  avatarLetter:  { color: '#6C63FF', fontSize: 20, fontWeight: '700' },
-  onlineDot:     { position: 'absolute', bottom: 2, right: 2, width: 12, height: 12, borderRadius: 6, backgroundColor: '#22C55E', borderWidth: 2, borderColor: '#0A0A0F' },
-  convInfo:      { flex: 1 },
-  convHeader:    { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  convName:      { fontSize: 15, color: '#CCC', fontWeight: '500' },
-  convNameBold:  { color: '#FFF', fontWeight: '700' },
-  convTime:      { fontSize: 12, color: '#555' },
-  convLastMsg:   { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  lastMsg:       { flex: 1, fontSize: 13, color: '#555' },
-  lastMsgBold:   { color: '#AAA', fontWeight: '600' },
-  badge:         { backgroundColor: '#6C63FF', borderRadius: 10, minWidth: 20, height: 20, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 6 },
-  badgeText:     { color: '#FFF', fontSize: 11, fontWeight: '700' },
-  separator:     { height: 1, backgroundColor: '#16161E', marginLeft: 80 },
-  empty:         { alignItems: 'center', paddingTop: 80, gap: 12 },
-  emptyTitle:    { fontSize: 20, fontWeight: '700', color: '#FFF' },
-  emptyText:     { fontSize: 14, color: '#555', textAlign: 'center' },
-  convRow:     { flexDirection: 'row', alignItems: 'center' },
-  convMenuBtn: { padding: 12, paddingLeft: 4 },
-});

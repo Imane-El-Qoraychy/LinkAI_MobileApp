@@ -2,6 +2,7 @@
  * app/tabs/create.tsx
  * Créer une publication avec upload réel via Cloudinary
  */
+import { useThemeStore } from '../../store/themeStore';
 import { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
@@ -27,7 +28,30 @@ export default function CreateScreen() {
 
   const router = useRouter();
   const insets = useSafeAreaInsets();
-
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:        { flex: 1, backgroundColor: colors.background },
+  header:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
+  title:            { fontSize: 18, fontWeight: '800', color: colors.text },
+  postBtn:          { backgroundColor: colors.primary, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
+  postBtnDisabled:  { opacity: 0.4 },
+  postBtnText:      { color: '#FFF', fontWeight: '700', fontSize: 14 },
+  form:             { padding: 16, gap: 14 },
+  pickArea:         { flexDirection: 'row', height: 180, borderRadius: 16, borderWidth: 2, borderColor: colors.border, borderStyle: 'dashed', overflow: 'hidden' },
+  pickBtn:          { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 6 },
+  pickBtnText:      { color: colors.text, fontWeight: '600', fontSize: 13 },
+  pickBtnSub:       { color: colors.textMuted, fontSize: 11 },
+  pickDivider:      { width: 1, backgroundColor: colors.border },
+  previewContainer: { borderRadius: 16, overflow: 'hidden', position: 'relative' },
+  previewImage:     { width: '100%', height: 300 },
+  removeMedia:      { position: 'absolute', top: 8, right: 8 },
+  captionInput:     { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 14, fontSize: 15, color: colors.text, minHeight: 80, textAlignVertical: 'top' },
+  charCount:        { color: colors.textMuted, fontSize: 12, textAlign: 'right', marginTop: -8 },
+  hashtagRow:       { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: colors.border },
+  hashtagInput:     { flex: 1, paddingVertical: 14, fontSize: 14, color: colors.text },
+  uploadInfo:       { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.surface2, borderRadius: 10, padding: 14 },
+  uploadInfoText:   { color: colors.textSecondary, fontSize: 13 },
+});
   // ── Choisir depuis la galerie ──────────────────────────────
   const pickFromGallery = async (type: 'image' | 'video') => {
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -163,7 +187,7 @@ export default function CreateScreen() {
               style={styles.pickBtn}
               onPress={() => pickFromGallery('image')}
             >
-              <Ionicons name="image-outline" size={36} color="#6C63FF" />
+              <Ionicons name="image-outline" size={36} color={colors.primary} />
               <Text style={styles.pickBtnText}>Photo</Text>
               <Text style={styles.pickBtnSub}>Depuis la galerie</Text>
             </TouchableOpacity>
@@ -175,7 +199,7 @@ export default function CreateScreen() {
               style={styles.pickBtn}
               onPress={takePhoto}
             >
-              <Ionicons name="camera-outline" size={36} color="#6C63FF" />
+              <Ionicons name="camera-outline" size={36} color={colors.primary} />
               <Text style={styles.pickBtnText}>Caméra</Text>
               <Text style={styles.pickBtnSub}>Prendre une photo</Text>
             </TouchableOpacity>
@@ -198,7 +222,7 @@ export default function CreateScreen() {
         <TextInput
           style={styles.captionInput}
           placeholder="Écris une légende..."
-          placeholderTextColor="#555"
+          placeholderTextColor={colors.textMuted}
           value={caption}
           onChangeText={setCaption}
           multiline
@@ -208,11 +232,11 @@ export default function CreateScreen() {
 
         {/* Hashtags */}
         <View style={styles.hashtagRow}>
-          <Ionicons name="pricetags-outline" size={18} color="#555" />
+          <Ionicons name="pricetags-outline" size={18} color={colors.textMuted} />
           <TextInput
             style={styles.hashtagInput}
             placeholder="#hashtag1 #hashtag2..."
-            placeholderTextColor="#555"
+            placeholderTextColor={colors.textMuted}
             value={hashtags}
             onChangeText={setHashtags}
             autoCapitalize="none"
@@ -233,26 +257,3 @@ export default function CreateScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:        { flex: 1, backgroundColor: '#0A0A0F' },
-  header:           { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#16161E' },
-  title:            { fontSize: 18, fontWeight: '800', color: '#FFF' },
-  postBtn:          { backgroundColor: '#6C63FF', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 8 },
-  postBtnDisabled:  { opacity: 0.4 },
-  postBtnText:      { color: '#FFF', fontWeight: '700', fontSize: 14 },
-  form:             { padding: 16, gap: 14 },
-  pickArea:         { flexDirection: 'row', height: 180, borderRadius: 16, borderWidth: 2, borderColor: '#2A2A3A', borderStyle: 'dashed', overflow: 'hidden' },
-  pickBtn:          { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 6 },
-  pickBtnText:      { color: '#FFF', fontWeight: '600', fontSize: 13 },
-  pickBtnSub:       { color: '#555', fontSize: 11 },
-  pickDivider:      { width: 1, backgroundColor: '#2A2A3A' },
-  previewContainer: { borderRadius: 16, overflow: 'hidden', position: 'relative' },
-  previewImage:     { width: '100%', height: 300 },
-  removeMedia:      { position: 'absolute', top: 8, right: 8 },
-  captionInput:     { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 14, fontSize: 15, color: '#FFF', minHeight: 80, textAlignVertical: 'top' },
-  charCount:        { color: '#555', fontSize: 12, textAlign: 'right', marginTop: -8 },
-  hashtagRow:       { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#16161E', borderRadius: 12, paddingHorizontal: 14, borderWidth: 1, borderColor: '#2A2A3A' },
-  hashtagInput:     { flex: 1, paddingVertical: 14, fontSize: 14, color: '#FFF' },
-  uploadInfo:       { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#0D0D1A', borderRadius: 10, padding: 14 },
-  uploadInfoText:   { color: '#888', fontSize: 13 },
-});

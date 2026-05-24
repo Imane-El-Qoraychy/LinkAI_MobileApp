@@ -1,3 +1,4 @@
+import { useThemeStore } from '../store/themeStore';
 import { useEffect } from 'react';
 import { View, ActivityIndicator } from 'react-native';
 import { Redirect } from 'expo-router';
@@ -5,6 +6,7 @@ import { useAuthStore } from '../store/authStore';
 
 export default function Index() {
   const { isAuthenticated, isLoading, loadUser } = useAuthStore();
+  const { colors } = useThemeStore();
 
   useEffect(() => {
     loadUser();
@@ -12,8 +14,8 @@ export default function Index() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0A0A0F', justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color="#6C63FF" />
+      <View style={{ flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' }}>
+        <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }

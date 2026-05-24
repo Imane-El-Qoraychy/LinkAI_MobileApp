@@ -2,6 +2,8 @@
  * app/post/[id].tsx
  * Détail d'un post avec commentaires
  */
+import { Video, ResizeMode } from 'expo-av';
+import { useThemeStore } from '../../store/themeStore';
 import { useState, useEffect, useRef } from 'react';
 import {
   View, Text, FlatList, TextInput, TouchableOpacity,
@@ -21,7 +23,44 @@ export default function PostDetailScreen() {
   const { toggleLike }  = useFeedStore();
   const router          = useRouter();
   const insets          = useSafeAreaInsets();
-
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:      { flex: 1, backgroundColor: colors.background },
+  loader:         { flex: 1, backgroundColor: colors.background, justifyContent: 'center', alignItems: 'center' },
+  nav:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingBottom: 8 },
+  backBtn:        { padding: 8 },
+  navTitle:       { fontSize: 16, fontWeight: '700', color: colors.text },
+  authorRow:      { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
+  avatar:         { width: 38, height: 38, borderRadius: 19 },
+  avatarFallback: { backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:   { color: colors.primary, fontWeight: '700', fontSize: 16 },
+  avatarLetterSm: { color: colors.primary, fontWeight: '700', fontSize: 12 },
+  authorName:     { color: colors.text, fontWeight: '700', fontSize: 14 },
+  authorUsername: { color: colors.textMuted, fontSize: 12 },
+  media:          { width: '100%', aspectRatio: 1, backgroundColor: colors.surface },
+  actions:        { flexDirection: 'row', padding: 8, gap: 4 },
+  actionBtn:      { flexDirection: 'row', alignItems: 'center', padding: 6, gap: 4 },
+  actionCount:    { color: colors.text, fontSize: 13 },
+  captionBox:     { paddingHorizontal: 12, paddingBottom: 8 },
+  caption:        { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  captionAuthor:  { fontWeight: '700', color: colors.text },
+  hashtags:       { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingBottom: 8, gap: 6 },
+  hashtag:        { color: colors.primary, fontSize: 13 },
+  commentsHeader: { paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  commentsTitle:  { color: colors.textSecondary, fontSize: 14, fontWeight: '600' },
+  commentItem:    { flexDirection: 'row', padding: 12, gap: 10, alignItems: 'flex-start' },
+  commentAvatar:  { width: 32, height: 32, borderRadius: 16, flexShrink: 0 },
+  commentBubble:  { flex: 1, backgroundColor: colors.surface, borderRadius: 12, padding: 10 },
+  commentAuthor:  { color: colors.text, fontWeight: '700', fontSize: 13, marginBottom: 4 },
+  commentText:    { color: colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  emptyComments:  { padding: 24, alignItems: 'center' },
+  emptyText:      { color: colors.textMuted, fontSize: 14 },
+  inputArea:      { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, backgroundColor: colors.background, borderTopWidth: 1, borderTopColor: colors.border, gap: 10 },
+  inputAvatar:    { width: 32, height: 32, borderRadius: 16 },
+  input:          { flex: 1, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, color: colors.text, maxHeight: 100, borderWidth: 1, borderColor: colors.border },
+  sendBtn:        { padding: 8 },
+  sendBtnDisabled:{ opacity: 0.4 },
+});
   const [post,        setPost]        = useState<any>(null);
   const [comments,    setComments]    = useState<any[]>([]);
   const [text,        setText]        = useState('');
@@ -104,7 +143,7 @@ export default function PostDetailScreen() {
   if (isLoading) {
     return (
       <View style={styles.loader}>
-        <ActivityIndicator color="#6C63FF" size="large" />
+        <ActivityIndicator color={colors.primary} size="large" />
       </View>
     );
   }
@@ -116,7 +155,7 @@ export default function PostDetailScreen() {
       {/* Nav */}
       <View style={[styles.nav, { paddingTop: insets.top + 8 }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={26} color="#FFF" />
+          <Ionicons name="chevron-back" size={26} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.navTitle}>Publication</Text>
         <View style={{ width: 42 }} />
@@ -143,11 +182,28 @@ export default function PostDetailScreen() {
       </TouchableOpacity>
 
       {/* Image */}
-      <Image
+      {/* <Image
         source={{ uri: post.media_url }}
         style={styles.media}
         resizeMode="cover"
-      />
+      /> */}
+      {post.media_type === 'video' ? (
+        <Video
+          source={{ uri: post.media_url }}
+          style={styles.media}
+          resizeMode={ResizeMode.COVER}
+          isLooping
+          isMuted={false}
+          shouldPlay={false}
+          useNativeControls
+        />
+      ) : (
+        <Image
+          source={{ uri: post.media_url }}
+          style={styles.media}
+          resizeMode="cover"
+        />
+      )}
 
       {/* Actions */}
       <View style={styles.actions}>
@@ -164,7 +220,7 @@ export default function PostDetailScreen() {
           style={styles.actionBtn}
           onPress={() => inputRef.current?.focus()}
         >
-          <Ionicons name="chatbubble-outline" size={24} color="#FFF" />
+          <Ionicons name="chatbubble-outline" size={24} color={colors.text} />
           <Text style={styles.actionCount}>{post.comments_count}</Text>
         </TouchableOpacity>
       </View>
@@ -250,7 +306,7 @@ export default function PostDetailScreen() {
                     onPress={() => handleDeleteComment(item.id)}
                     style={{ padding: 4 }}
                   >
-                    <Ionicons name="trash-outline" size={16} color="#555" />
+                    <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -282,7 +338,7 @@ export default function PostDetailScreen() {
           ref={inputRef}
           style={styles.input}
           placeholder="Ajoute un commentaire..."
-          placeholderTextColor="#555"
+          placeholderTextColor={colors.textMuted}
           value={text}
           onChangeText={setText}
           multiline
@@ -295,8 +351,8 @@ export default function PostDetailScreen() {
           disabled={!text.trim() || isSending}
         >
           {isSending
-            ? <ActivityIndicator size="small" color="#6C63FF" />
-            : <Ionicons name="send" size={20} color="#6C63FF" />
+            ? <ActivityIndicator size="small" color={colors.primary} />
+            : <Ionicons name="send" size={20} color={colors.primary} />
           }
         </TouchableOpacity>
       </View>
@@ -304,40 +360,3 @@ export default function PostDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:      { flex: 1, backgroundColor: '#0A0A0F' },
-  loader:         { flex: 1, backgroundColor: '#0A0A0F', justifyContent: 'center', alignItems: 'center' },
-  nav:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8, paddingBottom: 8 },
-  backBtn:        { padding: 8 },
-  navTitle:       { fontSize: 16, fontWeight: '700', color: '#FFF' },
-  authorRow:      { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
-  avatar:         { width: 38, height: 38, borderRadius: 19 },
-  avatarFallback: { backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
-  avatarLetter:   { color: '#6C63FF', fontWeight: '700', fontSize: 16 },
-  avatarLetterSm: { color: '#6C63FF', fontWeight: '700', fontSize: 12 },
-  authorName:     { color: '#FFF', fontWeight: '700', fontSize: 14 },
-  authorUsername: { color: '#555', fontSize: 12 },
-  media:          { width: '100%', aspectRatio: 1, backgroundColor: '#16161E' },
-  actions:        { flexDirection: 'row', padding: 8, gap: 4 },
-  actionBtn:      { flexDirection: 'row', alignItems: 'center', padding: 6, gap: 4 },
-  actionCount:    { color: '#FFF', fontSize: 13 },
-  captionBox:     { paddingHorizontal: 12, paddingBottom: 8 },
-  caption:        { color: '#CCC', fontSize: 14, lineHeight: 20 },
-  captionAuthor:  { fontWeight: '700', color: '#FFF' },
-  hashtags:       { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 12, paddingBottom: 8, gap: 6 },
-  hashtag:        { color: '#6C63FF', fontSize: 13 },
-  commentsHeader: { paddingHorizontal: 12, paddingVertical: 10, borderTopWidth: 1, borderTopColor: '#16161E' },
-  commentsTitle:  { color: '#888', fontSize: 14, fontWeight: '600' },
-  commentItem:    { flexDirection: 'row', padding: 12, gap: 10, alignItems: 'flex-start' },
-  commentAvatar:  { width: 32, height: 32, borderRadius: 16, flexShrink: 0 },
-  commentBubble:  { flex: 1, backgroundColor: '#16161E', borderRadius: 12, padding: 10 },
-  commentAuthor:  { color: '#FFF', fontWeight: '700', fontSize: 13, marginBottom: 4 },
-  commentText:    { color: '#CCC', fontSize: 14, lineHeight: 20 },
-  emptyComments:  { padding: 24, alignItems: 'center' },
-  emptyText:      { color: '#555', fontSize: 14 },
-  inputArea:      { position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingTop: 8, backgroundColor: '#0A0A0F', borderTopWidth: 1, borderTopColor: '#16161E', gap: 10 },
-  inputAvatar:    { width: 32, height: 32, borderRadius: 16 },
-  input:          { flex: 1, backgroundColor: '#16161E', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, color: '#FFF', maxHeight: 100, borderWidth: 1, borderColor: '#2A2A3A' },
-  sendBtn:        { padding: 8 },
-  sendBtnDisabled:{ opacity: 0.4 },
-});

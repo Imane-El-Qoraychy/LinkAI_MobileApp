@@ -1,3 +1,4 @@
+import { useThemeStore } from '../../store/themeStore';
 import { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
@@ -12,7 +13,22 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('');
   const { login, isLoading, error, clearError, isAuthenticated } = useAuthStore();
   const router = useRouter();
-
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:      { flex: 1, backgroundColor: colors.background },
+  content:        { flex: 1, justifyContent: 'center', paddingHorizontal: 32 },
+  logo:           { fontSize: 52, fontWeight: '900', color: colors.primary, textAlign: 'center', marginBottom: 8 },
+  subtitle:       { fontSize: 16, color: colors.textMuted, textAlign: 'center', marginBottom: 40 },
+  errorBox:       { backgroundColor: '#2D1B1B', borderRadius: 8, padding: 12, marginBottom: 16 },
+  errorText:      { color: '#FF6B6B', textAlign: 'center', fontSize: 14 },
+  input:          { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 16, fontSize: 16, color: colors.text, marginBottom: 16 },
+  button:         { backgroundColor: colors.primary, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8 },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText:     { color: '#FFF', fontSize: 16, fontWeight: '700' },
+  footer:         { flexDirection: 'row', justifyContent: 'center', marginTop: 32 },
+  footerText:     { color: colors.textMuted, fontSize: 14 },
+  linkText:       { color: colors.primary, fontSize: 14, fontWeight: '600' },
+});
   // Quand isAuthenticated devient true → rediriger
   useEffect(() => {
     if (isAuthenticated) {
@@ -47,7 +63,7 @@ export default function LoginScreen() {
         <TextInput
           style={styles.input}
           placeholder="Email"
-          placeholderTextColor="#555"
+          placeholderTextColor={colors.textMuted}
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
@@ -56,7 +72,7 @@ export default function LoginScreen() {
         <TextInput
           style={styles.input}
           placeholder="Mot de passe"
-          placeholderTextColor="#555"
+          placeholderTextColor={colors.textMuted}
           value={password}
           onChangeText={setPassword}
           secureTextEntry
@@ -88,18 +104,3 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:      { flex: 1, backgroundColor: '#0A0A0F' },
-  content:        { flex: 1, justifyContent: 'center', paddingHorizontal: 32 },
-  logo:           { fontSize: 52, fontWeight: '900', color: '#6C63FF', textAlign: 'center', marginBottom: 8 },
-  subtitle:       { fontSize: 16, color: '#555', textAlign: 'center', marginBottom: 40 },
-  errorBox:       { backgroundColor: '#2D1B1B', borderRadius: 8, padding: 12, marginBottom: 16 },
-  errorText:      { color: '#FF6B6B', textAlign: 'center', fontSize: 14 },
-  input:          { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 16, fontSize: 16, color: '#FFF', marginBottom: 16 },
-  button:         { backgroundColor: '#6C63FF', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8 },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText:     { color: '#FFF', fontSize: 16, fontWeight: '700' },
-  footer:         { flexDirection: 'row', justifyContent: 'center', marginTop: 32 },
-  footerText:     { color: '#555', fontSize: 14 },
-  linkText:       { color: '#6C63FF', fontSize: 14, fontWeight: '600' },
-});

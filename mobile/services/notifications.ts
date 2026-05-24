@@ -15,7 +15,9 @@ export function configureNotifications() {
    */
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowAlert: true,
+      shouldShowBanner: true,
+      shouldShowList:   true, 
+      //shouldShowAlert: true,
       shouldPlaySound: true,
       shouldSetBadge:  true,
     }),
@@ -92,8 +94,12 @@ export function setupNotificationListeners(
   const sub1 = Notifications.addNotificationReceivedListener(onNotification);
   const sub2 = Notifications.addNotificationResponseReceivedListener(onResponse);
 
+  // return () => {
+  //   Notifications.removeNotificationSubscription(sub1);
+  //   Notifications.removeNotificationSubscription(sub2);
+  // };
   return () => {
-    Notifications.removeNotificationSubscription(sub1);
-    Notifications.removeNotificationSubscription(sub2);
-  };
+  sub1.remove();  // ← remplace Notifications.removeNotificationSubscription(sub1)
+  sub2.remove();  // ← remplace Notifications.removeNotificationSubscription(sub2)
+};
 }

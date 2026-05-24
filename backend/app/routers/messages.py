@@ -1,7 +1,8 @@
 # routers/messages.py
 # Gère les conversations et l'historique des messages
 # Le temps réel passe par WebSocket (websocket/manager.py)
-
+from app.config import settings
+from groq import Groq
 from datetime import datetime
 from typing import List
 from fastapi import APIRouter, HTTPException, Depends
@@ -433,5 +434,63 @@ async def delete_conversation(
         "type":            "conversation_deleted",
         "conversation_id": conversation_id,
     })
-
     return MessageOK(message="Conversation supprimée.")
+
+@router.post("/ai/chat")
+async def ai_chat(
+    data: dict,
+    current_user=Depends(get_current_user),
+    db=Depends(get_db),
+):
+    print("GROQ KEY =", settings.GROQ_API_KEY)
+    user_message = data.get("message", "")
+    history      = data.get("history", [])
+
+    if not user_message:
+        raise HTTPException(status_code=400, detail="Message vide.")
+
+
+    api_key = settings.GROQ_API_KEY
+    print("GROQ KEY =", api_key)
+    if not api_key:
+        return {"response": "🤖 GROQ_API_KEY manquante dans .env"}
+
+    try:
+        from groq import Groq
+
+        client = Groq(api_key=api_key)
+
+        # Construire les messages pour l'API
+        messages = [
+            {
+                "role":    "system",
+                "content": f"Tu es un assistant IA intégré dans LinkAI, une app de réseau social. Réponds en français, de façon utile et concise. L'utilisateur s'appelle {current_user.get('display_name', 'utilisateur')}.",
+            }
+        ]
+
+        # Ajouter l'historique (max 10 messages)
+        for h in history[-10:]:
+            if h["role"] in ["user", "assistant"]:
+                messages.append({
+                    "role":    h["role"],
+                    "content": h["content"],
+                })
+
+        # Ajouter le message actuel
+        messages.append({"role": "user", "content": user_message})
+
+        response = client.chat.completions.create(
+            model    = "llama-3.1-8b-instant",   # Gratuit et rapide
+            messages = messages,
+            max_tokens = 1024,
+        )
+
+        reply = response.choices[0].message.content
+        print(f"[AI] ✅ Groq OK ({len(reply)} chars)")
+        return {"response": reply}
+
+    except Exception as e:
+        print(f"[AI] ❌ Erreur Groq : {type(e).__name__}: {e}")
+        return {"response": f"🤖 Erreur : {str(e)[:100]}"}
+
+    

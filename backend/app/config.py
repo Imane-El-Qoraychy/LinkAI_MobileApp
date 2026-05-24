@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     FIREBASE_CREDENTIALS_PATH: str = ""
     FIREBASE_PROJECT_ID: str = ""
     
+    #IA
+    GROQ_API_KEY: str = ""
 
     class Config:
         env_file = ".env"

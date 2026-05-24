@@ -2,6 +2,7 @@
  * app/chat/[id].tsx
  * Chat avec texte, images et messages vocaux
  */
+import { useThemeStore } from '../../store/themeStore';
 import { useChatStore } from '../../store/chatStore';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -28,7 +29,74 @@ export default function ChatScreen() {
   const { deleteMessage } = useChatStore();
   const router     = useRouter();
   const insets     = useSafeAreaInsets();
-
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:          { flex: 1, backgroundColor: colors.background },
+  header:             { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+  backBtn:            { padding: 8 },
+  userInfo:           { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4 },
+  headerAvatar:       { width: 40, height: 40, borderRadius: 20 },
+  avatarFallback:     { backgroundColor: colors.surface, justifyContent: 'center', alignItems: 'center' },
+  avatarLetter:       { color: colors.primary, fontWeight: '700', fontSize: 14 },
+  headerName:         { fontSize: 15, fontWeight: '700', color: colors.text },
+  headerStatus:       { fontSize: 12, color: colors.textMuted },
+  callBtns:           { flexDirection: 'row' },
+  callBtn:            { padding: 8 },
+  messagesList:       { padding: 12, gap: 8, paddingBottom: 20 },
+  msgRow:             { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginVertical: 2 },
+  msgRowMine:         { flexDirection: 'row-reverse' },
+  msgAvatar:          { width: 28, height: 28, borderRadius: 14 },
+  bubble:             { flex: 1, borderRadius: 18, padding: 10, paddingHorizontal: 14 },
+  bubbleOther:        { backgroundColor: colors.surface, borderBottomLeftRadius: 4 },
+  bubbleMine:         { backgroundColor: colors.primary, borderBottomRightRadius: 4 },
+  bubbleText:         { fontSize: 15, color: colors.textSecondary, lineHeight: 22 },
+  bubbleTextMine:     { color: '#FFF' },
+  msgImage:           { width: 200, height: 200, borderRadius: 12 },
+  audioBtn:           { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+  audioWave:          { flexDirection: 'row', alignItems: 'center', gap: 2, width: 60 },
+  audioBar:           { width: 3, backgroundColor: colors.primary, borderRadius: 2 },
+  audioBarMine:       { backgroundColor: 'rgba(255,255,255,0.7)' },
+  audioText:          { fontSize: 12, color: colors.primary },
+  audioTextMine:      { color: 'rgba(255,255,255,0.8)' },
+  msgMeta:            { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 4 },
+  msgTime:            { fontSize: 10, color: 'rgba(255,255,255,0.3)' },
+  emptyChat:          { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 80 },
+  emptyChatText:      { color: colors.textMuted, fontSize: 15 },
+  inputArea:          { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: colors.border, gap: 8 },
+  attachBtn:          { padding: 10, paddingBottom: 12 },
+  input:              { flex: 1, backgroundColor: colors.surface, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15, color: colors.text, maxHeight: 120, borderWidth: 1, borderColor: colors.border },
+  sendBtn:            { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  sendBtnDisabled:    { opacity: 0.5 },
+  sendBtnRecording:   { backgroundColor: colors.danger },
+  recordingArea:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cancelRecBtn:       { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+  recordingIndicator: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+  recordingDot:       { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
+  recordingText:      { color: colors.danger, fontWeight: '700', fontSize: 14 },
+  recordingHint:      { color: colors.textMuted, fontSize: 11 },
+  stopRecBtn:         { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, justifyContent: 'center', alignItems: 'center' },
+  recordingRow:       { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  recordingInfo:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0808', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+  recDot:             { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.danger },
+  recText:            { color: colors.danger, fontWeight: '700', fontSize: 14 },
+  previewPlayBtn:     { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.surface2, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: colors.border },
+  previewDuration:    { color: colors.primary, fontSize: 13, fontWeight: '600' },
+  bubbleWrapper:      { flexDirection: 'row', alignItems: 'flex-end', gap: 4, maxWidth: '71%' },
+  bubbleWrapperMine:  { flexDirection: 'row-reverse' },
+  menuBtn:            { padding: 4, paddingBottom: 8, alignSelf: 'flex-end' },
+  missedCallRow:      { alignItems: 'center', marginVertical: 8 },
+  missedCallBox:      { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.surface, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 8, borderWidth: 1, borderColor: '#3D1515' },
+  missedCallText:     { color: '#FF6B6B', fontSize: 13, fontWeight: '600' },
+  missedCallTime:     { color: colors.textMuted, fontSize: 11 },
+  modalOverlay:       { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', justifyContent: 'flex-end' },
+  menuContainer:      { backgroundColor: colors.surface2, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingTop: 8, paddingBottom: 32, borderWidth: 1, borderColor: colors.border },
+  menuPreview:        { paddingHorizontal: 20, paddingVertical: 12, marginBottom: 4, borderBottomWidth: 1, borderBottomColor: colors.border },
+  menuPreviewText:    { color: colors.textSecondary, fontSize: 13, fontStyle: 'italic' },
+  menuItem:           { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 16 },
+  menuItemText:       { fontSize: 16, color: colors.text, fontWeight: '500' },
+  menuItemDanger:     { color: colors.danger },
+  menuDivider:        { height: 1, backgroundColor: colors.border, marginVertical: 4 },
+});
   const [messages,    setMessages]    = useState<any[]>([]);
   const [otherUser,   setOtherUser]   = useState<any>(null);
   const [text,        setText]        = useState('');
@@ -596,7 +664,7 @@ const sendAudio = async () => {
             style={styles.menuBtn}
             onPress={() => openMessageMenu(item)}
           >
-            <Ionicons name="ellipsis-vertical" size={16} color="#555" />
+            <Ionicons name="ellipsis-vertical" size={16} color={colors.textMuted} />
           </TouchableOpacity>
         )}
 
@@ -671,7 +739,7 @@ const sendAudio = async () => {
             style={styles.menuBtn}
             onPress={() => openMessageMenu(item)}
           >
-            <Ionicons name="ellipsis-vertical" size={16} color="#555" />
+            <Ionicons name="ellipsis-vertical" size={16} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
@@ -687,7 +755,7 @@ const sendAudio = async () => {
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="chevron-back" size={26} color="#FFF" />
+          <Ionicons name="chevron-back" size={26} color={colors.text} />
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -720,7 +788,7 @@ const sendAudio = async () => {
               }
             }}
           >
-            <Ionicons name="call-outline" size={22} color="#6C63FF" />
+            <Ionicons name="call-outline" size={22} color={colors.primary} />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.callBtn}
@@ -730,14 +798,14 @@ const sendAudio = async () => {
               }
             }}
           >
-            <Ionicons name="videocam-outline" size={22} color="#6C63FF" />
+            <Ionicons name="videocam-outline" size={22} color={colors.primary} />
           </TouchableOpacity>
         </View>
       </View>
 
       {/* Messages */}
       {isLoading ? (
-        <ActivityIndicator color="#6C63FF" style={{ flex: 1 }} />
+        <ActivityIndicator color={colors.primary} style={{ flex: 1 }} />
       ) : (
         <FlatList
           ref={flatListRef}
@@ -854,13 +922,13 @@ const sendAudio = async () => {
     // ── Mode normal ────────────────────────────────────
     <>
       <TouchableOpacity style={styles.attachBtn} onPress={handleSendImage}>
-        <Ionicons name="image-outline" size={24} color="#555" />
+        <Ionicons name="image-outline" size={24} color={colors.textMuted} />
       </TouchableOpacity>
 
       <TextInput
         style={styles.input}
         placeholder="Message..."
-        placeholderTextColor="#555"
+        placeholderTextColor={colors.textMuted}
         value={text}
         onChangeText={setText}
         multiline
@@ -951,7 +1019,7 @@ const sendAudio = async () => {
       {/* Annuler */}
       <View style={styles.menuDivider} />
       <TouchableOpacity style={styles.menuItem} onPress={closeMenu}>
-        <Ionicons name="close-outline" size={20} color="#888" />
+        <Ionicons name="close-outline" size={20} color={colors.textSecondary} />
         <Text style={[styles.menuItemText, { color: '#888' }]}>Annuler</Text>
       </TouchableOpacity>
 
@@ -963,148 +1031,148 @@ const sendAudio = async () => {
   );
 }
 
-const styles = StyleSheet.create({
-  container:         { flex: 1, backgroundColor: '#0A0A0F' },
-  header:            { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#16161E' },
-  backBtn:           { padding: 8 },
-  userInfo:          { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4 },
-  headerAvatar:      { width: 40, height: 40, borderRadius: 20 },
-  avatarFallback:    { backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
-  avatarLetter:      { color: '#6C63FF', fontWeight: '700', fontSize: 14 },
-  headerName:        { fontSize: 15, fontWeight: '700', color: '#FFF' },
-  headerStatus:      { fontSize: 12, color: '#555' },
-  callBtns:          { flexDirection: 'row' },
-  callBtn:           { padding: 8 },
-  messagesList:      { padding: 12, gap: 8, paddingBottom: 20 },
-  msgRow:            { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginVertical: 2 },
-  msgRowMine:        { flexDirection: 'row-reverse' },
-  msgAvatar:         { width: 28, height: 28, borderRadius: 14 },
-  bubble:            { flex: 1, borderRadius: 18, padding: 10, paddingHorizontal: 14 },
-  bubbleOther:       { backgroundColor: '#16161E', borderBottomLeftRadius: 4 },
-  bubbleMine:        { backgroundColor: '#6C63FF', borderBottomRightRadius: 4 },
-  bubbleText:        { fontSize: 15, color: '#CCC', lineHeight: 22 },
-  bubbleTextMine:    { color: '#FFF' },
-  msgImage:          { width: 200, height: 200, borderRadius: 12 },
-  audioBtn:          { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
-  audioWave:         { flexDirection: 'row', alignItems: 'center', gap: 2, width: 60 },
-  audioBar:          { width: 3, backgroundColor: '#6C63FF', borderRadius: 2 },
-  audioBarMine:      { backgroundColor: 'rgba(255,255,255,0.7)' },
-  audioText:         { fontSize: 12, color: '#6C63FF' },
-  audioTextMine:     { color: 'rgba(255,255,255,0.8)' },
-  msgMeta:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 4 },
-  msgTime:           { fontSize: 10, color: 'rgba(255,255,255,0.3)' },
-  emptyChat:         { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 80 },
-  emptyChatText:     { color: '#555', fontSize: 15 },
-  inputArea:         { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#16161E', gap: 8 },
-  attachBtn:         { padding: 10, paddingBottom: 12 },
-  input:             { flex: 1, backgroundColor: '#16161E', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15, color: '#FFF', maxHeight: 120, borderWidth: 1, borderColor: '#2A2A3A' },
-  sendBtn:           { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
-  sendBtnDisabled:   { opacity: 0.5 },
-  sendBtnRecording:  { backgroundColor: '#FF4444' },
-  recordingArea:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cancelRecBtn:       { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
-  recordingIndicator: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0A0A', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
-  recordingDot:       { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF4444' },
-  recordingText:      { color: '#FF4444', fontWeight: '700', fontSize: 14 },
-  recordingHint:      { color: '#555', fontSize: 11 },
-  stopRecBtn:         { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
-  recordingRow:     { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  recordingInfo:    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0808', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
-  recDot:           { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF4444' },
-  recText:          { color: '#FF4444', fontWeight: '700', fontSize: 14 },
-  previewPlayBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0D0D1A', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: '#2A2A3A' },
-  previewDuration:  { color: '#6C63FF', fontSize: 13, fontWeight: '600' },
-  // missedCallRow:  { alignItems: 'center', marginVertical: 8 },
-  // missedCallBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0A0A', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: '#3D1515' },
-  // missedCallText: { color: '#FF6B6B', fontSize: 14, fontWeight: '600' },
-  // missedCallTime: { color: '#555', fontSize: 11, marginTop: 2 },
-  // Wrapper bubble
-bubbleWrapper:      {
-  flexDirection: 'row',
-  alignItems:    'flex-end',
-  gap:           4,
-  maxWidth:      '71%',
-},
-bubbleWrapperMine:  {
-  flexDirection: 'row-reverse',
-},
-menuBtn:            {
-  padding:        4,
-  paddingBottom:  8,
-  alignSelf:      'flex-end',
-},
+// const styles = StyleSheet.create({
+//   container:         { flex: 1, backgroundColor: '#0A0A0F' },
+//   header:            { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#16161E' },
+//   backBtn:           { padding: 8 },
+//   userInfo:          { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, marginLeft: 4 },
+//   headerAvatar:      { width: 40, height: 40, borderRadius: 20 },
+//   avatarFallback:    { backgroundColor: '#2A2A3A', justifyContent: 'center', alignItems: 'center' },
+//   avatarLetter:      { color: '#6C63FF', fontWeight: '700', fontSize: 14 },
+//   headerName:        { fontSize: 15, fontWeight: '700', color: '#FFF' },
+//   headerStatus:      { fontSize: 12, color: '#555' },
+//   callBtns:          { flexDirection: 'row' },
+//   callBtn:           { padding: 8 },
+//   messagesList:      { padding: 12, gap: 8, paddingBottom: 20 },
+//   msgRow:            { flexDirection: 'row', alignItems: 'flex-end', gap: 8, marginVertical: 2 },
+//   msgRowMine:        { flexDirection: 'row-reverse' },
+//   msgAvatar:         { width: 28, height: 28, borderRadius: 14 },
+//   bubble:            { flex: 1, borderRadius: 18, padding: 10, paddingHorizontal: 14 },
+//   bubbleOther:       { backgroundColor: '#16161E', borderBottomLeftRadius: 4 },
+//   bubbleMine:        { backgroundColor: '#6C63FF', borderBottomRightRadius: 4 },
+//   bubbleText:        { fontSize: 15, color: '#CCC', lineHeight: 22 },
+//   bubbleTextMine:    { color: '#FFF' },
+//   msgImage:          { width: 200, height: 200, borderRadius: 12 },
+//   audioBtn:          { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
+//   audioWave:         { flexDirection: 'row', alignItems: 'center', gap: 2, width: 60 },
+//   audioBar:          { width: 3, backgroundColor: '#6C63FF', borderRadius: 2 },
+//   audioBarMine:      { backgroundColor: 'rgba(255,255,255,0.7)' },
+//   audioText:         { fontSize: 12, color: '#6C63FF' },
+//   audioTextMine:     { color: 'rgba(255,255,255,0.8)' },
+//   msgMeta:           { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4, marginTop: 4 },
+//   msgTime:           { fontSize: 10, color: 'rgba(255,255,255,0.3)' },
+//   emptyChat:         { flex: 1, justifyContent: 'center', alignItems: 'center', paddingTop: 80 },
+//   emptyChatText:     { color: '#555', fontSize: 15 },
+//   inputArea:         { flexDirection: 'row', alignItems: 'flex-end', paddingHorizontal: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#16161E', gap: 8 },
+//   attachBtn:         { padding: 10, paddingBottom: 12 },
+//   input:             { flex: 1, backgroundColor: '#16161E', borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, fontSize: 15, color: '#FFF', maxHeight: 120, borderWidth: 1, borderColor: '#2A2A3A' },
+//   sendBtn:           { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
+//   sendBtnDisabled:   { opacity: 0.5 },
+//   sendBtnRecording:  { backgroundColor: '#FF4444' },
+//   recordingArea:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+//   cancelRecBtn:       { width: 40, height: 40, justifyContent: 'center', alignItems: 'center' },
+//   recordingIndicator: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0A0A', borderRadius: 20, paddingHorizontal: 12, paddingVertical: 8 },
+//   recordingDot:       { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF4444' },
+//   recordingText:      { color: '#FF4444', fontWeight: '700', fontSize: 14 },
+//   recordingHint:      { color: '#555', fontSize: 11 },
+//   stopRecBtn:         { width: 44, height: 44, borderRadius: 22, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
+//   recordingRow:     { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+//   recordingInfo:    { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0808', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 8 },
+//   recDot:           { width: 10, height: 10, borderRadius: 5, backgroundColor: '#FF4444' },
+//   recText:          { color: '#FF4444', fontWeight: '700', fontSize: 14 },
+//   previewPlayBtn:   { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#0D0D1A', borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6, borderWidth: 1, borderColor: '#2A2A3A' },
+//   previewDuration:  { color: '#6C63FF', fontSize: 13, fontWeight: '600' },
+//   // missedCallRow:  { alignItems: 'center', marginVertical: 8 },
+//   // missedCallBox:  { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#1A0A0A', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, borderWidth: 1, borderColor: '#3D1515' },
+//   // missedCallText: { color: '#FF6B6B', fontSize: 14, fontWeight: '600' },
+//   // missedCallTime: { color: '#555', fontSize: 11, marginTop: 2 },
+//   // Wrapper bubble
+// bubbleWrapper:      {
+//   flexDirection: 'row',
+//   alignItems:    'flex-end',
+//   gap:           4,
+//   maxWidth:      '71%',
+// },
+// bubbleWrapperMine:  {
+//   flexDirection: 'row-reverse',
+// },
+// menuBtn:            {
+//   padding:        4,
+//   paddingBottom:  8,
+//   alignSelf:      'flex-end',
+// },
 
-// Appel manqué
-missedCallRow:      {
-  alignItems:   'center',
-  marginVertical: 8,
-},
-missedCallBox:      {
-  flexDirection: 'row',
-  alignItems:    'center',
-  gap:           6,
-  backgroundColor: '#1A0A0A',
-  borderRadius:  12,
-  paddingHorizontal: 14,
-  paddingVertical:   8,
-  borderWidth:   1,
-  borderColor:   '#3D1515',
-},
-missedCallText:     {
-  color:       '#FF6B6B',
-  fontSize:    13,
-  fontWeight:  '600',
-},
-missedCallTime:     {
-  color:    '#555',
-  fontSize: 11,
-},
+// // Appel manqué
+// missedCallRow:      {
+//   alignItems:   'center',
+//   marginVertical: 8,
+// },
+// missedCallBox:      {
+//   flexDirection: 'row',
+//   alignItems:    'center',
+//   gap:           6,
+//   backgroundColor: '#1A0A0A',
+//   borderRadius:  12,
+//   paddingHorizontal: 14,
+//   paddingVertical:   8,
+//   borderWidth:   1,
+//   borderColor:   '#3D1515',
+// },
+// missedCallText:     {
+//   color:       '#FF6B6B',
+//   fontSize:    13,
+//   fontWeight:  '600',
+// },
+// missedCallTime:     {
+//   color:    '#555',
+//   fontSize: 11,
+// },
 
-// Modal menu
-modalOverlay:       {
-  flex:            1,
-  backgroundColor: 'rgba(0,0,0,0.6)',
-  justifyContent:  'flex-end',
-},
-menuContainer:      {
-  backgroundColor: '#1A1A2E',
-  borderTopLeftRadius:  20,
-  borderTopRightRadius: 20,
-  paddingTop:      8,
-  paddingBottom:   32,
-  borderWidth:     1,
-  borderColor:     '#2A2A3A',
-},
-menuPreview:        {
-  paddingHorizontal: 20,
-  paddingVertical:   12,
-  marginBottom:      4,
-  borderBottomWidth: 1,
-  borderBottomColor: '#2A2A3A',
-},
-menuPreviewText:    {
-  color:    '#888',
-  fontSize: 13,
-  fontStyle: 'italic',
-},
-menuItem:           {
-  flexDirection:  'row',
-  alignItems:     'center',
-  gap:            14,
-  paddingHorizontal: 20,
-  paddingVertical:   16,
-},
-menuItemText:       {
-  fontSize:   16,
-  color:      '#FFF',
-  fontWeight: '500',
-},
-menuItemDanger:     {
-  color: '#FF4444',
-},
-menuDivider:        {
-  height:          1,
-  backgroundColor: '#2A2A3A',
-  marginVertical:  4,
-},
-});
+// // Modal menu
+// modalOverlay:       {
+//   flex:            1,
+//   backgroundColor: 'rgba(0,0,0,0.6)',
+//   justifyContent:  'flex-end',
+// },
+// menuContainer:      {
+//   backgroundColor: '#1A1A2E',
+//   borderTopLeftRadius:  20,
+//   borderTopRightRadius: 20,
+//   paddingTop:      8,
+//   paddingBottom:   32,
+//   borderWidth:     1,
+//   borderColor:     '#2A2A3A',
+// },
+// menuPreview:        {
+//   paddingHorizontal: 20,
+//   paddingVertical:   12,
+//   marginBottom:      4,
+//   borderBottomWidth: 1,
+//   borderBottomColor: '#2A2A3A',
+// },
+// menuPreviewText:    {
+//   color:    '#888',
+//   fontSize: 13,
+//   fontStyle: 'italic',
+// },
+// menuItem:           {
+//   flexDirection:  'row',
+//   alignItems:     'center',
+//   gap:            14,
+//   paddingHorizontal: 20,
+//   paddingVertical:   16,
+// },
+// menuItemText:       {
+//   fontSize:   16,
+//   color:      '#FFF',
+//   fontWeight: '500',
+// },
+// menuItemDanger:     {
+//   color: '#FF4444',
+// },
+// menuDivider:        {
+//   height:          1,
+//   backgroundColor: '#2A2A3A',
+//   marginVertical:  4,
+// },
+// });

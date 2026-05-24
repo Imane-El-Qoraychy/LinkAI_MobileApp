@@ -1,3 +1,4 @@
+import { useThemeStore } from '../../store/themeStore';
 import { useState, useEffect } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity,
@@ -14,7 +15,22 @@ export default function RegisterScreen() {
   const { register, isLoading, error, clearError, isAuthenticated } = useAuthStore();
   
   const router = useRouter();
-  
+  const { colors } = useThemeStore();
+  const styles = StyleSheet.create({
+  container:      { flex: 1, backgroundColor: colors.background },
+  scroll:         { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 60 },
+  logo:           { fontSize: 52, fontWeight: '900', color: colors.primary, textAlign: 'center', marginBottom: 8 },
+  subtitle:       { fontSize: 16, color: colors.textMuted, textAlign: 'center', marginBottom: 40 },
+  errorBox:       { backgroundColor: '#2D1B1B', borderRadius: 8, padding: 12, marginBottom: 16 },
+  errorText:      { color: '#FF6B6B', textAlign: 'center', fontSize: 14 },
+  input:          { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 16, fontSize: 16, color: colors.text, marginBottom: 14 },
+  button:         { backgroundColor: colors.primary, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8 },
+  buttonDisabled: { opacity: 0.6 },
+  buttonText:     { color: '#FFF', fontSize: 16, fontWeight: '700' },
+  footer:         { flexDirection: 'row', justifyContent: 'center', marginTop: 32 },
+  footerText:     { color: colors.textMuted, fontSize: 14 },
+  linkText:       { color: colors.primary, fontSize: 14, fontWeight: '600' },
+});
   useEffect(() => {
   if (isAuthenticated) {
     router.replace('/tabs/feed');
@@ -59,7 +75,7 @@ export default function RegisterScreen() {
             key={key}
             style={styles.input}
             placeholder={placeholder}
-            placeholderTextColor="#555"
+            placeholderTextColor={colors.textMuted}
             value={form[key as keyof typeof form]}
             onChangeText={v => update(key as keyof typeof form, v)}
             autoCapitalize={capitalize}
@@ -70,7 +86,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Mot de passe (8 min)"
-          placeholderTextColor="#555"
+          placeholderTextColor={colors.textMuted}
           value={form.password}
           onChangeText={v => update('password', v)}
           secureTextEntry
@@ -78,7 +94,7 @@ export default function RegisterScreen() {
         <TextInput
           style={styles.input}
           placeholder="Confirmer le mot de passe"
-          placeholderTextColor="#555"
+          placeholderTextColor={colors.textMuted}
           value={form.confirm}
           onChangeText={v => update('confirm', v)}
           secureTextEntry
@@ -103,18 +119,18 @@ export default function RegisterScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container:      { flex: 1, backgroundColor: '#0A0A0F' },
-  scroll:         { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 60 },
-  logo:           { fontSize: 52, fontWeight: '900', color: '#6C63FF', textAlign: 'center', marginBottom: 8 },
-  subtitle:       { fontSize: 16, color: '#555', textAlign: 'center', marginBottom: 40 },
-  errorBox:       { backgroundColor: '#2D1B1B', borderRadius: 8, padding: 12, marginBottom: 16 },
-  errorText:      { color: '#FF6B6B', textAlign: 'center', fontSize: 14 },
-  input:          { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 16, fontSize: 16, color: '#FFF', marginBottom: 14 },
-  button:         { backgroundColor: '#6C63FF', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8 },
-  buttonDisabled: { opacity: 0.6 },
-  buttonText:     { color: '#FFF', fontSize: 16, fontWeight: '700' },
-  footer:         { flexDirection: 'row', justifyContent: 'center', marginTop: 32 },
-  footerText:     { color: '#555', fontSize: 14 },
-  linkText:       { color: '#6C63FF', fontSize: 14, fontWeight: '600' },
-});
+// const styles = StyleSheet.create({
+//   container:      { flex: 1, backgroundColor: '#0A0A0F' },
+//   scroll:         { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 60 },
+//   logo:           { fontSize: 52, fontWeight: '900', color: '#6C63FF', textAlign: 'center', marginBottom: 8 },
+//   subtitle:       { fontSize: 16, color: '#555', textAlign: 'center', marginBottom: 40 },
+//   errorBox:       { backgroundColor: '#2D1B1B', borderRadius: 8, padding: 12, marginBottom: 16 },
+//   errorText:      { color: '#FF6B6B', textAlign: 'center', fontSize: 14 },
+//   input:          { backgroundColor: '#16161E', borderWidth: 1, borderColor: '#2A2A3A', borderRadius: 12, padding: 16, fontSize: 16, color: '#FFF', marginBottom: 14 },
+//   button:         { backgroundColor: '#6C63FF', borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 8 },
+//   buttonDisabled: { opacity: 0.6 },
+//   buttonText:     { color: '#FFF', fontSize: 16, fontWeight: '700' },
+//   footer:         { flexDirection: 'row', justifyContent: 'center', marginTop: 32 },
+//   footerText:     { color: '#555', fontSize: 14 },
+//   linkText:       { color: '#6C63FF', fontSize: 14, fontWeight: '600' },
+// });
