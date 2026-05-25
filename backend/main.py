@@ -11,7 +11,7 @@ from app.routers import feed
 from app.routers import messages
 from app.routers import calls
 from app.routers import notifications
-
+from app.routers import stories
 from app.middleware.auth import get_current_user
 
 from app.websocket.manager import router as ws_router
@@ -84,6 +84,12 @@ app.include_router(
     notifications.router,
     prefix="/api/notifications",
     tags=["Notifications"]
+)
+
+app.include_router(
+    stories.router,
+    prefix="/api/stories",
+    tags=["stories"],
 )
 
 app.include_router(ws_router)

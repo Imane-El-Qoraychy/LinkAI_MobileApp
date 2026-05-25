@@ -189,7 +189,7 @@ export default function ReelsScreen() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [isLoading,   setIsLoading]   = useState(true);
   const [page,        setPage]        = useState(1);
-
+  const [hasMore, setHasMore] = useState(true);
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -197,25 +197,53 @@ export default function ReelsScreen() {
     loadReels(1, true);
   }, []);
 
+  // const loadReels = async (pageNum = 1, reset = false) => {
+  //   try {
+  //     const { data } = await api.get(
+  //       `/feed/global?page=${pageNum}&limit=10`
+  //     );
+  //     // Filtrer seulement les vidéos et images hautes
+  //     const items = data.posts;
+  //     if (reset) {
+  //       setReels(items);
+  //     } else {
+  //       setReels(prev => [...prev, ...items]);
+  //     }
+  //     setPage(pageNum + 1);
+  //   } catch {}
+  //   finally {
+  //     setIsLoading(false);
+  //   }
+  // };
   const loadReels = async (pageNum = 1, reset = false) => {
-    try {
-      const { data } = await api.get(
-        `/feed/global?page=${pageNum}&limit=10`
-      );
-      // Filtrer seulement les vidéos et images hautes
-      const items = data.posts;
-      if (reset) {
-        setReels(items);
-      } else {
-        setReels(prev => [...prev, ...items]);
-      }
-      setPage(pageNum + 1);
-    } catch {}
-    finally {
-      setIsLoading(false);
-    }
-  };
+  try {
+    // Charger plus de posts pour avoir assez de vidéos
+    const { data } = await api.get(
+      `/feed/global?page=${pageNum}&limit=30`
+    );
 
+    // Garder seulement les vidéos
+    const videosOnly = data.posts.filter(
+      (p: any) => p.media_type === 'video'
+    );
+
+    if (reset) {
+      setReels(videosOnly);
+    } else {
+      setReels(prev => [...prev, ...videosOnly]);
+    }
+
+    setPage(pageNum + 1);
+
+    // si ton API retourne has_more
+    setHasMore(data.has_more);
+
+  } catch {
+    if (reset) setReels([]);
+  } finally {
+    setIsLoading(false);
+  }
+};
   const handleLike = useCallback(async (postId: string) => {
     try {
       await api.post(`/posts/${postId}/like`);
@@ -240,8 +268,28 @@ export default function ReelsScreen() {
     );
   }
 
-  return (
-    <View style={styles.container}>
+return (
+  <View style={styles.container}>
+
+    {reels.length === 0 && !isLoading && (
+      <View style={styles.emptyReels}>
+        <Ionicons
+          name="videocam-outline"
+          size={64}
+          color="#2A2A3A"
+        />
+
+        <Text style={styles.emptyText}>
+          Aucune vidéo disponible
+        </Text>
+
+        <Text style={styles.emptySubText}>
+          Publie des vidéos pour les voir ici
+        </Text>
+      </View>
+    )}
+
+    {reels.length > 0 && (
       <FlatList
         data={reels}
         keyExtractor={item => item.id}
@@ -252,7 +300,11 @@ export default function ReelsScreen() {
         decelerationRate="fast"
         onViewableItemsChanged={onViewableItemsChanged}
         viewabilityConfig={viewConfigRef.current}
-        onEndReached={() => loadReels(page)}
+        onEndReached={() => {
+          if (hasMore) {
+            loadReels(page);
+          }
+        }}
         onEndReachedThreshold={0.5}
         renderItem={({ item, index }) => (
           <ReelItem
@@ -260,14 +312,16 @@ export default function ReelsScreen() {
             isActive={index === activeIndex}
             onLike={handleLike}
             onComment={(id) => router.push(`/post/${id}` as any)}
-            onProfile={(id) => id && router.push(`/profile/${id}` as any)}
+            onProfile={(id) =>
+              id && router.push(`/profile/${id}` as any)
+            }
           />
         )}
       />
-    </View>
-  );
-}
+    )}
 
+  </View>
+);}
 const styles = StyleSheet.create({
   container:       { flex: 1, backgroundColor: '#000' },
   reelContainer:   { width: W, height: H, backgroundColor: '#000' },
@@ -286,4 +340,21 @@ const styles = StyleSheet.create({
   profileBtn:      { position: 'relative' },
   profileBtnAvatar:{ width: 44, height: 44, borderRadius: 22, borderWidth: 2, borderColor: '#FFF' },
   followPlus:      { position: 'absolute', bottom: -4, right: -4, width: 18, height: 18, borderRadius: 9, backgroundColor: '#6C63FF', justifyContent: 'center', alignItems: 'center' },
+  emptyReels: {
+  flex: 1,
+  justifyContent: 'center',
+  alignItems: 'center',
+  gap: 12,
+},
+
+emptyText: {
+  color: '#FFF',
+  fontSize: 18,
+  fontWeight: '700',
+},
+
+emptySubText: {
+  color: '#555',
+  fontSize: 14,
+},
 });

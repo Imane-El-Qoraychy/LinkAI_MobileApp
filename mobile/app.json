@@ -54,7 +54,8 @@
         {
           "microphonePermission": "LinkAI utilise le micro pour les vocaux et appels."
         }
-      ]
+      ],
+      "expo-video"
     ],
     "experiments": {
       "typedRoutes": true

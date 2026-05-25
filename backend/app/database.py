@@ -47,6 +47,8 @@ async def _create_indexes():
         await db.posts.create_index("created_at")
         await db.messages.create_index("conversation_id")
         await db.tokens.create_index("user_id")
+        await db.stories.create_index("expires_at", expireAfterSeconds=0)
+        await db.stories.create_index("author_id")
         print("✅ Index MongoDB créés")
     except Exception as e:
         print(f"⚠️  Index non créés : {e}")

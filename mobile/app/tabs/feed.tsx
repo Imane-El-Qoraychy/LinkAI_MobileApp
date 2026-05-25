@@ -16,6 +16,7 @@ import PostCard from '../../components/feed/PostCard';
 import { useNotificationStore } from '../../store/notificationStore';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';//chat
+import StoriesBar from '../../components/stories/StoriesBar';
 
 export default function FeedScreen() {
   const {
@@ -93,12 +94,29 @@ export default function FeedScreen() {
 </View>
        
 
+
       {/* ── Liste des posts ── */}
       <FlatList
         data={posts}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => <PostCard post={item} />}
-
+        renderItem={({ item }) => (
+          <PostCard
+            post={item}
+            onDeleted={(postId) => {
+              // Retirer le post supprimé du feed
+              useFeedStore.getState().posts &&
+              useFeedStore.setState(state => ({
+                posts: state.posts.filter(p => p.id !== postId)
+              }));
+            }}
+          />
+        )}
+        ListHeaderComponent={
+            <View>
+              <StoriesBar />
+              <View style={styles.separator} />
+            </View>
+          }
         // Pull to refresh
         refreshControl={
           <RefreshControl

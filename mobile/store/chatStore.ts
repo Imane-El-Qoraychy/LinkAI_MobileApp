@@ -54,9 +54,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
   typingUsers:            {},
 
   computeTotalUnread: () => {
-    const total = get().conversations.reduce(
-      (sum, c) => sum + (c.unread_count ?? 0), 0
-    );
+    const total = get().conversations.filter(
+      c => (c.unread_count ?? 0) > 0
+    ).length;
     set({ totalUnread: total });
   },
 
