@@ -254,8 +254,15 @@ export default function ProfileTab() {
       delayLongPress={600}
       activeOpacity={0.85}
     >
-      <Image source={{ uri: item.media_url }} style={styles.gridImage} />
-      {item.media_type === 'video' && (
+      <Image
+          source={{
+            uri: item.media_type === 'video'
+              ? item.thumbnail_url
+              : item.media_url
+          }}
+          style={styles.gridImage}
+      />
+              {item.media_type === 'video' && (
         <View style={styles.videoIndicator}>
           <Ionicons name="play" size={12} color="#FFF" />
         </View>
@@ -273,7 +280,14 @@ export default function ProfileTab() {
       style={styles.listItem}
       onPress={() => router.push(`/post/${item.id}` as any)}
     >
-      <Image source={{ uri: item.media_url }} style={styles.listImage} />
+      <Image
+        source={{
+          uri: item.media_type === 'video'
+            ? item.thumbnail_url
+            : item.media_url
+        }}
+        style={styles.listImage}
+      />
       <View style={styles.listInfo}>
         {item.caption ? (
           <Text style={styles.listCaption} numberOfLines={2}>{item.caption}</Text>

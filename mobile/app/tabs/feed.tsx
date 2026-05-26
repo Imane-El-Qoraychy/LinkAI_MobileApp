@@ -3,7 +3,7 @@
  * Écran principal — fil d'actualité
  */
 import { useThemeStore } from '../../store/themeStore';
-import { useEffect, useCallback } from 'react';
+import { useEffect, useCallback , useRef, useState} from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   View, FlatList, RefreshControl,
@@ -28,7 +28,11 @@ export default function FeedScreen() {
   const insets = useSafeAreaInsets();
   const { unreadCount } = useNotificationStore();
   const router = useRouter();
+  const [visibleId, setVisibleId] = useState<string | null>(null);
 
+  const onViewableItemsChanged = useRef(({ viewableItems }: any) => {
+    setVisibleId(viewableItems[0]?.item?.id ?? null);
+  }).current;
   const { colors } = useThemeStore();
   const styles = StyleSheet.create({
   container:      { flex: 1, backgroundColor: colors.background },
@@ -48,11 +52,15 @@ export default function FeedScreen() {
 });
 
   // Charger le feed au premier affichage
-  useFocusEffect(
-    useCallback(() => {
-      fetchFeed(true);
-    }, [feedType])
-  );
+useFocusEffect(
+  useCallback(() => {
+    fetchFeed(true);
+
+    return () => {
+      setVisibleId(null);
+    };
+  }, [feedType])
+);
 
   return (
     <View style={[styles.container, { paddingTop: insets.top }]}>
@@ -99,18 +107,21 @@ export default function FeedScreen() {
       <FlatList
         data={posts}
         keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <PostCard
-            post={item}
-            onDeleted={(postId) => {
-              // Retirer le post supprimé du feed
-              useFeedStore.getState().posts &&
-              useFeedStore.setState(state => ({
-                posts: state.posts.filter(p => p.id !== postId)
-              }));
-            }}
-          />
-        )}
+        extraData={posts}
+        onViewableItemsChanged={onViewableItemsChanged}
+        viewabilityConfig={{ itemVisiblePercentThreshold: 60 }}
+      renderItem={({ item }) => (
+        <PostCard
+          post={item}
+          isVisible={item.id === visibleId}
+          onDeleted={(postId) => {
+            useFeedStore.getState().posts &&
+            useFeedStore.setState(state => ({
+              posts: state.posts.filter(p => p.id !== postId)
+            }));
+          }}
+        />
+      )}
         ListHeaderComponent={
             <View>
               <StoriesBar />
@@ -156,4 +167,3 @@ export default function FeedScreen() {
     </View>
   );
 }
-

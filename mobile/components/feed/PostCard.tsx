@@ -3,7 +3,7 @@
  * PostCard enrichi — double tap like, caption expandable,
  * hashtags cliquables, date relative, animation cœur
  */
-import { useState, useRef, useCallback } from 'react';
+import { useState, useRef, useCallback, useEffect  } from 'react';
 import {
   View, Text, Image, TouchableOpacity,
   StyleSheet, Dimensions, Share, Modal,
@@ -21,6 +21,7 @@ const { width: SCREEN_W } = Dimensions.get('window');
 interface Props {
   post:       any;
   onDeleted?: (postId: string) => void;
+  isVisible?: boolean;
 }
 
 // ── Formatage date relative ────────────────────────────────
@@ -85,7 +86,12 @@ function RichText({
   );
 }
 
-export default function PostCard({ post, onDeleted }: Props) {
+//export default function PostCard({ post, onDeleted }: Props) {
+export default function PostCard({
+  post,
+  onDeleted,
+  isVisible = true,
+}: Props) {
   const { toggleLike } = useFeedStore();
   const { user }       = useAuthStore();
   const router         = useRouter();
@@ -96,12 +102,32 @@ export default function PostCard({ post, onDeleted }: Props) {
 
   const [menuVisible,    setMenuVisible]    = useState(false);
   const [localPost,      setLocalPost]      = useState(post);
-  const [isMuted,        setIsMuted]        = useState(true);
+  const [isMuted,        setIsMuted]        = useState(false);
   const [isPlaying,      setIsPlaying]      = useState(false);
   const [isLoaded,       setIsLoaded]       = useState(false);
   const [showHeart,      setShowHeart]      = useState(false);
   const [captionExpanded, setCaptionExpanded] = useState(false);
+  useEffect(() => {
+  if (
+    localPost.media_type !== 'video' ||
+    !videoRef.current ||
+    !isLoaded
+  ) return;
 
+  const handleVisibility = async () => {
+    try {
+      if (isVisible) {
+        await videoRef.current?.playAsync();
+        setIsPlaying(true);
+      } else {
+        await videoRef.current?.pauseAsync();
+        setIsPlaying(false);
+      }
+    } catch {}
+  };
+
+  handleVisibility();
+}, [isVisible, isLoaded]);
   const isMine     = localPost.author?.id === user?.id;
   const authorName = localPost.author?.display_name
                   ?? localPost.author?.username
@@ -278,7 +304,7 @@ export default function PostCard({ post, onDeleted }: Props) {
               resizeMode={ResizeMode.COVER}
               isLooping
               isMuted={isMuted}
-              shouldPlay={false}
+              shouldPlay={isVisible}
               onPlaybackStatusUpdate={(status: AVPlaybackStatus) => {
                 if (status.isLoaded) {
                   setIsLoaded(true);

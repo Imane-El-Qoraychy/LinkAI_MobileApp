@@ -120,7 +120,12 @@ export default function ExploreScreen() {
       activeOpacity={0.8}
     >
       <Image
-        source={{ uri: item.media_url }}
+        source={{
+          uri:
+            item.media_type === 'video'
+              ? item.thumbnail_url
+              : item.media_url
+        }}
         style={styles.gridImage}
         resizeMode="cover"
       />
