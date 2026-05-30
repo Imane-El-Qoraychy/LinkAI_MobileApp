@@ -98,34 +98,35 @@ async def get_stories(
 
 @router.post("/", status_code=201)
 async def create_story(
-    file:       UploadFile = File(...),
-    media_type: str        = Form("image"),
-    caption:    str        = Form(""),
-    current_user            = Depends(get_current_user),
-    db                      = Depends(get_db),
+    file:          UploadFile = File(...),
+    media_type:    str        = Form("image"),
+    caption:       str        = Form(""),
+    text_overlay:  str        = Form(""),    # ← texte sur la story
+    text_color:    str        = Form("#FFFFFF"),
+    text_position: str        = Form("center"),
+    current_user               = Depends(get_current_user),
+    db                         = Depends(get_db),
 ):
-    contents = await file.read()
-
-    if media_type == "image":
-        media_url = await upload_image(contents, folder="stories")
-    elif media_type == "video":
-        media_url, _ = await upload_video(contents, folder="stories")
-    else:
-        raise HTTPException(status_code=400, detail="Type invalide.")
+    contents  = await file.read()
+    media_url = await upload_image(contents, folder="stories") \
+                if media_type == "image" \
+                else (await upload_video(contents, folder="stories"))[0]
 
     story_doc = {
-        "_id":         str(uuid.uuid4()),
-        "author_id":   current_user["id"],
-        "media_type":  media_type,
-        "media_url":   media_url,
-        "caption":     caption,
-        "views_count": 0,
-        "created_at":  datetime.utcnow(),
-        "expires_at":  datetime.utcnow() + timedelta(hours=STORY_TTL_HOURS),
+        "_id":           str(uuid.uuid4()),
+        "author_id":     current_user["id"],
+        "media_type":    media_type,
+        "media_url":     media_url,
+        "caption":       caption,
+        "text_overlay":  text_overlay,
+        "text_color":    text_color,
+        "text_position": text_position,
+        "views_count":   0,
+        "created_at":    datetime.utcnow(),
+        "expires_at":    datetime.utcnow() + timedelta(hours=STORY_TTL_HOURS),
     }
     await db.stories.insert_one(story_doc)
     return {**story_doc, "id": story_doc["_id"]}
-
 
 @router.post("/{story_id}/view", response_model=MessageOK)
 async def view_story(
@@ -318,7 +319,7 @@ async def delete_story(
     return MessageOK(message="Story supprimée.")
 
 
-@router.post("/{story_id}/viewers", response_model=MessageOK)
+@router.post("/{story_id}/views", response_model=MessageOK)
 async def view_story(
     story_id:     str,
     current_user       = Depends(get_current_user),

@@ -15,6 +15,8 @@ import { Video, ResizeMode } from 'expo-av';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
+
 const { width: W, height: H } = Dimensions.get('window');
 const STORY_DURATION           = 5000;
 const REACTIONS                = ['❤️', '🔥', '😮', '😂', '👏', '💜'];
@@ -33,10 +35,12 @@ export default function StoryViewerScreen() {
   const [replyText,     setReplyText]     = useState('');
   const [showReactions, setShowReactions] = useState(false);
   const [showViews,     setShowViews]     = useState(false);
-  const [viewers,       setViewers]       = useState<any[]>([]);
+  const [views,       setViewers]       = useState<any[]>([]);
   const [isSending,     setIsSending]     = useState(false);
   const [keyboardH,     setKeyboardH]     = useState(0);
   const [reactionAnim]                    = useState(new Animated.Value(0));
+
+  const keyboardOffset = useKeyboardOffset();
 
   const progressAnim = useRef(new Animated.Value(0)).current;
   const progressRef  = useRef<Animated.CompositeAnimation | null>(null);
@@ -191,18 +195,40 @@ export default function StoryViewerScreen() {
     }
   };
 
+  // const handleShowViews = async () => {
+  //   const story = stories[currentIndex];
+  //   setIsPaused(true);
+  //   stopProgress();
+  //   try {
+  //     const { data } = await api.get(`/stories/${story.id}/viewers`);
+  //     setViewers(data);
+  //     setShowViews(true);
+  //   } catch {
+  //     Alert.alert('Erreur', 'Impossible de charger les vues.');
+  //   }
+  // };
+
   const handleShowViews = async () => {
-    const story = stories[currentIndex];
-    setIsPaused(true);
-    stopProgress();
-    try {
-      const { data } = await api.get(`/stories/${story.id}/viewers`);
-      setViewers(data);
-      setShowViews(true);
-    } catch {
-      Alert.alert('Erreur', 'Impossible de charger les vues.');
-    }
-  };
+  const story = stories[currentIndex];
+  if (!story) return;
+
+  // Pause d'abord
+  setIsPaused(true);
+  stopProgress();
+
+  try {
+    const { data } = await api.post(`/stories/${story.id}/views`);
+    console.log('[Story] Viewers:', data.length);
+    setViewers(data);
+    // Ouvrir le modal après avoir les données
+    setShowViews(true);
+  } catch (e) {
+    console.log('[Story] Erreur vues:', e);
+    Alert.alert('Erreur', 'Impossible de charger les vues.');
+    setIsPaused(false);
+    startProgress();
+  }
+};
 
   if (isLoading) {
     return (
@@ -356,16 +382,23 @@ export default function StoryViewerScreen() {
           {
             bottom:        keyboardH > 0 ? keyboardH : insets.bottom + 8,
             paddingBottom: keyboardH > 0 ? 8 : 0,
-          }
+          },
+          { bottom: keyboardOffset > 0 ? keyboardOffset + 40 : insets.bottom + 8 }
         ]}
       >
         {isOwner ? (
-          <TouchableOpacity style={styles.viewsBtn} onPress={handleShowViews}>
-            <Ionicons name="eye-outline" size={18} color="rgba(255,255,255,0.9)" />
-            <Text style={styles.viewsText}>{story?.views_count ?? 0} vues</Text>
+          <TouchableOpacity
+            style={styles.viewsBtn}
+            onPress={handleShowViews}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="eye-outline" size={20} color="#FFF" />
+            <Text style={styles.viewsText}>
+              {story?.views_count ?? 0} vue{(story?.views_count ?? 0) !== 1 ? 's' : ''}
+            </Text>
             <Ionicons name="chevron-up" size={16} color="rgba(255,255,255,0.6)" />
           </TouchableOpacity>
-        ) : (
+        ) :  (
           <View style={styles.replyRow}>
             <TextInput
               style={styles.replyInput}
@@ -458,11 +491,11 @@ export default function StoryViewerScreen() {
           <View style={styles.viewsSheet}>
             <View style={styles.viewsHandle} />
             <Text style={styles.viewsTitle}>
-              {viewers.length} vue{viewers.length !== 1 ? 's' : ''}
+              {views.length} vue{views.length !== 1 ? 's' : ''}
             </Text>
 
             <FlatList
-              data={viewers}
+              data={views}
               keyExtractor={item => item.id}
               renderItem={({ item }) => (
                 <View style={styles.viewerItem}>

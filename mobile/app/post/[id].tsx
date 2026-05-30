@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { useFeedStore } from '../../store/feedStore';
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
 
 // ── Composant vidéo isolé — jamais remounté ───────────────
 interface VideoPlayerProps {
@@ -153,7 +154,8 @@ export default function PostDetailScreen() {
   const [text,      setText]      = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
-
+  
+  const keyboardOffset = useKeyboardOffset();
   const inputRef = useRef<TextInput>(null);
 
   useEffect(() => { loadData(); }, [postId]);
@@ -499,7 +501,7 @@ export default function PostDetailScreen() {
       />
 
       {/* Zone de saisie */}
-      <View style={[styles.inputArea, { paddingBottom: insets.bottom + 8 }]}>
+      <View style={[styles.inputArea, { paddingBottom: insets.bottom + 8 }, {bottom: keyboardOffset}]}>
         {user?.avatar_url ? (
           <Image source={{ uri: user.avatar_url }} style={styles.inputAvatar} />
         ) : (

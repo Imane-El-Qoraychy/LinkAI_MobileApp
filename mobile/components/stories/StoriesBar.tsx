@@ -47,43 +47,47 @@ export default function StoriesBar() {
   };
 
   // Ajouter une story
-  const handleAddStory = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
+  // const handleAddStory = async () => {
+  //   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+  //   if (!perm.granted) return;
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.All,
-      quality:    0.8,
-    });
+  //   const result = await ImagePicker.launchImageLibraryAsync({
+  //     mediaTypes: ImagePicker.MediaTypeOptions.All,
+  //     quality:    0.8,
+  //   });
 
-    if (result.canceled || !result.assets[0]) return;
+  //   if (result.canceled || !result.assets[0]) return;
 
-    const asset    = result.assets[0];
-    const isVideo  = asset.type === 'video';
-    const filename = asset.uri.split('/').pop() ?? 'story';
-    const mimeType = isVideo ? 'video/mp4' : 'image/jpeg';
+  //   const asset    = result.assets[0];
+  //   const isVideo  = asset.type === 'video';
+  //   const filename = asset.uri.split('/').pop() ?? 'story';
+  //   const mimeType = isVideo ? 'video/mp4' : 'image/jpeg';
 
-    setUploading(true);
-    try {
-      const token    = await SecureStore.getItemAsync(KEYS.ACCESS_TOKEN);
-      const formData = new FormData();
-      formData.append('file',       { uri: asset.uri, name: filename, type: mimeType } as any);
-      formData.append('media_type', isVideo ? 'video' : 'image');
+  //   setUploading(true);
+  //   try {
+  //     const token    = await SecureStore.getItemAsync(KEYS.ACCESS_TOKEN);
+  //     const formData = new FormData();
+  //     formData.append('file',       { uri: asset.uri, name: filename, type: mimeType } as any);
+  //     formData.append('media_type', isVideo ? 'video' : 'image');
 
-      await axios.post(`${API_URL}/api/stories/`, formData, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-          Authorization:  `Bearer ${token}`,
-        },
-        timeout: 30000,
-      });
+  //     await axios.post(`${API_URL}/api/stories/`, formData, {
+  //       headers: {
+  //         'Content-Type': 'multipart/form-data',
+  //         Authorization:  `Bearer ${token}`,
+  //       },
+  //       timeout: 30000,
+  //     });
 
-      await loadStories();
-    } catch {
-      // Silently fail
-    } finally {
-      setUploading(false);
-    }
+  //     await loadStories();
+  //   } catch {
+  //     // Silently fail
+  //   } finally {
+  //     setUploading(false);
+  //   }
+  // };
+
+  const handleAddStory = () => {
+    router.push('/stories/create' as any);
   };
 
   if (isLoading) {

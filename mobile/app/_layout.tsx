@@ -167,6 +167,8 @@ export default function RootLayout() {
         <Stack.Screen name="call"          />
         <Stack.Screen name="followers"     />
         <Stack.Screen name="stories" />
+        <Stack.Screen name="stories/create" />
+        <Stack.Screen name="settings" />
       </Stack>
 
       {/* Banner global */}

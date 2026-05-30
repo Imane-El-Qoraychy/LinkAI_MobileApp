@@ -493,4 +493,50 @@ async def ai_chat(
         print(f"[AI] ❌ Erreur Groq : {type(e).__name__}: {e}")
         return {"response": f"🤖 Erreur : {str(e)[:100]}"}
 
-    
+@router.post("/messages/{message_id}/react")
+async def react_to_message(
+    message_id:   str,
+    data:         dict,
+    current_user       = Depends(get_current_user),
+    db                 = Depends(get_db),
+):
+    """Ajouter/modifier/supprimer une réaction sur un message."""
+    emoji = data.get("emoji", "")
+    if not emoji:
+        raise HTTPException(status_code=400, detail="Emoji requis.")
+
+    msg = await db.messages.find_one({"_id": message_id})
+    if not msg:
+        raise HTTPException(status_code=404, detail="Message introuvable.")
+
+    reactions = msg.get("reactions", {})
+    user_id   = current_user["id"]
+
+    if reactions.get(user_id) == emoji:
+        # Même emoji → supprimer
+        reactions.pop(user_id, None)
+    else:
+        reactions[user_id] = emoji
+
+    await db.messages.update_one(
+        {"_id": message_id},
+        {"$set": {"reactions": reactions}}
+    )
+
+    # Notifier l'autre participant
+    from app.websocket.manager import ws_manager
+    conv = await db.conversations.find_one({"_id": msg["conversation_id"]})
+    if conv:
+        other_id = next(
+            p for p in conv["participants"]
+            if p != user_id
+        )
+        await ws_manager.send_to_user(other_id, {
+            "type":       "message_reaction",
+            "message_id": message_id,
+            "reactions":  reactions,
+            "user_id":    user_id,
+            "emoji":      emoji,
+        })
+
+    return {"reactions": reactions, "message_id": message_id}   

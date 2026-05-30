@@ -15,6 +15,8 @@ import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { useThemeStore } from '../../store/themeStore';
 
+import { useKeyboardOffset } from '../../hooks/useKeyboardOffset';
+
 interface Message {
   id:      string;
   role:    'user' | 'assistant';
@@ -34,6 +36,8 @@ export default function AIChatScreen() {
   const { colors }  = useThemeStore();
   const router      = useRouter();
   const insets      = useSafeAreaInsets();
+
+  const keyboardOffset = useKeyboardOffset();
 
   const [messages,    setMessages]    = useState<Message[]>([
     {
@@ -212,7 +216,8 @@ export default function AIChatScreen() {
       {/* Zone de saisie */}
       <View style={[
         styles.inputArea,
-        { paddingBottom: insets.bottom + 8, borderTopColor: colors.border, backgroundColor: colors.background }
+        { paddingBottom: insets.bottom + 8, borderTopColor: colors.border, backgroundColor: colors.background },
+        { marginBottom: keyboardOffset }
       ]}>
         <TextInput
           style={[styles.input, { backgroundColor: colors.surface, borderColor: colors.border, color: colors.text }]}
