@@ -3,14 +3,27 @@ import { Ionicons } from '@expo/vector-icons';
 import { View, Text, StyleSheet } from 'react-native';
 import { useChatStore } from '../../store/chatStore';
 import { useEffect } from 'react';
-
+import { useThemeStore } from '../../store/themeStore';
 // Badge avec vérification stricte du type
-function Badge({ count }: { count: number }) {
+function Badge({ count, colors }: { count: number; colors: any }) {
   if (!count || count <= 0) return null;
 
   return (
-    <View style={styles.badge}>
-      <Text style={styles.badgeText}>
+    <View
+      style={[
+        styles.badge,
+        {
+          backgroundColor: colors.error ?? '#FF4444',
+          borderColor: colors.background,
+        },
+      ]}
+    >
+      <Text
+        style={[
+          styles.badgeText,
+          { color: colors.white ?? '#FFF' },
+        ]}
+      >
         {count > 99 ? '99+' : String(count)}
       </Text>
     </View>
@@ -23,23 +36,24 @@ function IconWithBadge({
   color,
   size,
   count,
+  colors,
 }: {
-  name:  keyof typeof Ionicons.glyphMap;
+  name: keyof typeof Ionicons.glyphMap;
   color: string;
-  size:  number;
+  size: number;
   count: number;
+  colors: any;
 }) {
   return (
     <View style={styles.iconWrapper}>
       <Ionicons name={name} size={size} color={color} />
-      <Badge count={count} />
+      <Badge count={count} colors={colors} />
     </View>
   );
 }
-
 export default function TabsLayout() {
   const { totalUnread, fetchConversations } = useChatStore();
-
+  const { colors } = useThemeStore();
   useEffect(() => {
     fetchConversations();
   }, []);
@@ -48,10 +62,13 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown:             false,
-        tabBarStyle:             { backgroundColor: '#0E0E16', borderTopColor: '#1A1A2E' },
-        tabBarShowLabel:         false,
-        tabBarActiveTintColor:   '#6C63FF',
-        tabBarInactiveTintColor: '#555',
+        tabBarStyle: {
+          backgroundColor: colors.background,
+          borderTopColor: colors.border,
+        },
+        tabBarShowLabel: false,
+        tabBarActiveTintColor: colors.primary,
+        tabBarInactiveTintColor: colors.textMuted,
       }}
     >
       <Tabs.Screen
@@ -99,6 +116,7 @@ export default function TabsLayout() {
               color={color}
               size={size}
               count={totalUnread}
+              colors={colors}
             />
           ),
         }}
@@ -118,28 +136,27 @@ export default function TabsLayout() {
 
 const styles = StyleSheet.create({
   iconWrapper: {
-    width:          32,
-    height:         32,
+    width: 32,
+    height: 32,
     justifyContent: 'center',
-    alignItems:     'center',
+    alignItems: 'center',
   },
+
   badge: {
-    position:          'absolute',
-    top:               -5,
-    right:             -10,
-    backgroundColor:   '#FF4444',
-    borderRadius:      10,
-    minWidth:          18,
-    height:            18,
-    justifyContent:    'center',
-    alignItems:        'center',
+    position: 'absolute',
+    top: -5,
+    right: -10,
+    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
     paddingHorizontal: 4,
-    borderWidth:       2,
-    borderColor:       '#0E0E16',
+    borderWidth: 2,
   },
+
   badgeText: {
-    color:      '#FFF',
-    fontSize:   10,
+    fontSize: 10,
     fontWeight: '800',
   },
 });

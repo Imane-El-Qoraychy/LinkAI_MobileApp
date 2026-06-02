@@ -17,7 +17,97 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';//chat
 import StoriesBar from '../../components/stories/StoriesBar';
+const createStyles = (colors: any) =>
+  StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.background,
+    },
 
+    header: {
+      paddingHorizontal: 16,
+      paddingBottom: 10,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+
+    logo: {
+      fontSize: 28,
+      fontWeight: '900',
+      color: colors.primary,
+      marginBottom: 10,
+    },
+
+    tabs: {
+      flexDirection: 'row',
+      gap: 8,
+    },
+
+    tab: {
+      paddingHorizontal: 16,
+      paddingVertical: 8,
+      borderRadius: 20,
+      backgroundColor: colors.surface,
+    },
+
+    tabActive: {
+      backgroundColor: colors.primary,
+    },
+
+    tabText: {
+      color: colors.textSecondary,
+      fontSize: 13,
+      fontWeight: '600',
+    },
+
+    tabTextActive: {
+      color: '#FFF',
+    },
+
+    empty: {
+      flex: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      padding: 40,
+      marginTop: 80,
+    },
+
+    emptyText: {
+      color: colors.textMuted,
+      textAlign: 'center',
+      fontSize: 15,
+    },
+
+    separator: {
+      height: 1,
+      backgroundColor: colors.surface,
+    },
+
+    notifBtn: {
+      position: 'absolute',
+      right: 16,
+      top: 10,
+    },
+
+    notifBadge: {
+      position: 'absolute',
+      top: -4,
+      right: -6,
+      backgroundColor: colors.danger,
+      borderRadius: 10,
+      minWidth: 18,
+      height: 18,
+      justifyContent: 'center',
+      alignItems: 'center',
+      paddingHorizontal: 4,
+    },
+
+    notifBadgeText: {
+      color: '#FFF',
+      fontSize: 10,
+      fontWeight: '800',
+    },
+  });
 export default function FeedScreen() {
   const {
     posts, isLoading, isRefreshing,
@@ -34,32 +124,42 @@ export default function FeedScreen() {
     setVisibleId(viewableItems[0]?.item?.id ?? null);
   }).current;
   const { colors } = useThemeStore();
-  const styles = StyleSheet.create({
-  container:      { flex: 1, backgroundColor: colors.background },
-  header:         { paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
-  logo:           { fontSize: 28, fontWeight: '900', color: colors.primary, marginBottom: 10 },
-  tabs:           { flexDirection: 'row', gap: 8 },
-  tab:            { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surface },
-  tabActive:      { backgroundColor: colors.primary },
-  tabText:        { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
-  tabTextActive:  { color: '#FFF' },
-  empty:          { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40, marginTop: 80 },
-  emptyText:      { color: colors.textMuted, textAlign: 'center', fontSize: 15 },
-  separator:      { height: 1, backgroundColor: colors.surface },
-  notifBtn:       { position: 'absolute', right: 16, top: 10 },
-  notifBadge:     { position: 'absolute', top: -4, right: -6, backgroundColor: colors.danger, borderRadius: 10, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
-  notifBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
-});
+  const styles = createStyles(colors);
+
+//   const styles = StyleSheet.create({
+//   container:      { flex: 1, backgroundColor: colors.background },
+//   header:         { paddingHorizontal: 16, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: colors.border },
+//   logo:           { fontSize: 28, fontWeight: '900', color: colors.primary, marginBottom: 10 },
+//   tabs:           { flexDirection: 'row', gap: 8 },
+//   tab:            { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, backgroundColor: colors.surface },
+//   tabActive:      { backgroundColor: colors.primary },
+//   tabText:        { color: colors.textSecondary, fontSize: 13, fontWeight: '600' },
+//   tabTextActive:  { color: '#FFF' },
+//   empty:          { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 40, marginTop: 80 },
+//   emptyText:      { color: colors.textMuted, textAlign: 'center', fontSize: 15 },
+//   separator:      { height: 1, backgroundColor: colors.surface },
+//   notifBtn:       { position: 'absolute', right: 16, top: 10 },
+//   notifBadge:     { position: 'absolute', top: -4, right: -6, backgroundColor: colors.danger, borderRadius: 10, minWidth: 18, height: 18, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+//   notifBadgeText: { color: '#FFF', fontSize: 10, fontWeight: '800' },
+// });
+
 
   // Charger le feed au premier affichage
+// useFocusEffect(
+//   useCallback(() => {
+//     fetchFeed(true);
+
+//     return () => {
+//       setVisibleId(null);
+//     };
+//   }, [feedType])
+// );
+ 
 useFocusEffect(
   useCallback(() => {
     fetchFeed(true);
-
-    return () => {
-      setVisibleId(null);
-    };
-  }, [feedType])
+    return () => setVisibleId(null);
+  }, [feedType, fetchFeed])
 );
 
   return (
