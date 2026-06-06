@@ -84,6 +84,7 @@ Communication temps réel :
 
 ### Mobile
 
+```text
 mobile/
 ├── app/
 ├── components/
@@ -92,9 +93,11 @@ mobile/
 ├── hooks/
 ├── assets/
 └── utils/
+```
 
 ### Backend
 
+```text
 backend/
 ├── routers/
 ├── middleware/
@@ -103,6 +106,7 @@ backend/
 ├── websocket/
 ├── database.py
 └── main.py
+```
 
 ---
 
@@ -302,7 +306,7 @@ https://github.com/Imane-El-Qoraychy/LinkAI_MobileApp
 
 ##  Auteurs
 
-Amina El Moubtahij
-Imane El Qoraychy
+- Amina El Moubtahij
+- Imane El Qoraychy
 
 LinkAI © 2025
