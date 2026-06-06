@@ -334,6 +334,9 @@ Les fonctionnalités suivantes ont été testées :
 ## Repository:
 https://github.com/Imane-El-Qoraychy/LinkAI_MobileApp
 
+## Video:
+https://drive.google.com/file/d/1ocBXs0BaoZ4I9lTvuOiZKWqsxo3IrTgq/view?usp=sharing
+
 
 ##  Auteurs
 
