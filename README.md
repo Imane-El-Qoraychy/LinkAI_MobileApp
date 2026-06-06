@@ -216,12 +216,14 @@ AGORA_APP_CERTIFICATE=
 AGORA_TOKEN_EXPIRY_SECONDS=
 
 GROQ_API_KEY=
+```
 ###  Frontend Mobile (.env)
+```env
 EXPO_PUBLIC_API_URL=
 EXPO_PUBLIC_WS_URL=
 EXPO_PUBLIC_AGORA_APP_ID=
 
-
+```
 
 ##  Fonctionnalités
 
