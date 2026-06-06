@@ -1,6 +1,6 @@
 # LinkAI
 
-##  Présentation
+##  Description
 
 LinkAI est une application mobile de réseau social développée avec React Native, Expo et TypeScript.
 
