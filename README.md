@@ -87,25 +87,44 @@ Communication temps réel :
 ```text
 mobile/
 ├── app/
+│   ├── auth/
+│   ├── call/
+│   ├── chat/
+│   ├── followers/
+│   ├── post/
+│   ├── profile/
+│   ├── settings/
+│   ├── stories/
+│   └── tabs/
+├── assets/
 ├── components/
+├── hooks/
 ├── services/
 ├── store/
-├── hooks/
-├── assets/
-└── utils/
+├── App.tsx
+├── app.json
+├── package.json
+└── tsconfig.json
 ```
 
 ### Backend
 
 ```text
 backend/
-├── routers/
-├── middleware/
-├── schemas/
-├── services/
-├── websocket/
+├── app/
+│   ├── middleware/
+│   ├── models/
+│   ├── routers/
+│   ├── schemas/
+│   ├── services/
+│   ├── utils/
+│   └── websocket/
+├── main.py
+├── config.py
 ├── database.py
-└── main.py
+├── database_memory.py
+├── requirements.txt
+└── serviceAccountKey.json
 ```
 
 ---
