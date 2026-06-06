@@ -197,21 +197,31 @@ Cette URL doit être utilisée dans la configuration du frontend pour accéder a
 
 ##  Variables d'environnement
 
-Exemple :
+---
+
+###  Backend (.env)
 
 ```env
 MONGODB_URL=
-JWT_SECRET=
+
 CLOUDINARY_CLOUD_NAME=
 CLOUDINARY_API_KEY=
 CLOUDINARY_API_SECRET=
+
+FIREBASE_CREDENTIALS_PATH=
+FIREBASE_PROJECT_ID=
+
 AGORA_APP_ID=
 AGORA_APP_CERTIFICATE=
-GROQ_API_KEY=
-FIREBASE_SERVER_KEY=
-```
+AGORA_TOKEN_EXPIRY_SECONDS=
 
----
+GROQ_API_KEY=
+###  Frontend Mobile (.env)
+EXPO_PUBLIC_API_URL=
+EXPO_PUBLIC_WS_URL=
+EXPO_PUBLIC_AGORA_APP_ID=
+
+
 
 ##  Fonctionnalités
 
