@@ -343,4 +343,4 @@ https://drive.google.com/file/d/1ocBXs0BaoZ4I9lTvuOiZKWqsxo3IrTgq/view?usp=shari
 - Amina El Moubtahij
 - Imane El Qoraychy
 
-LinkAI © 2025
+LinkAI © 2026
